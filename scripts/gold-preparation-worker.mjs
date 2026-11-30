@@ -40,6 +40,7 @@ if(openingCall&&!openingAudit.some(e=>e.call.target===openingCall.target))
  openingAudit.push({call:openingCall,outcome:'PENDING'});
 let chart=null,chartAt=0,chartAttempt=0,chartRefresh=null,previousQuotes=[];
 let perpRefresh=null,tokenRefresh=null,perpAttempt=0,tokenAttempt=0,perpFlow=null,tokenFlow=null,lastFlowReport=0;
+let newsPacket=null,newsAttempt=0,newsRefresh=null,flowPrevious=null,flowCurrent=null,flowScope='';
 async function atomic(file,obj){
  const tmp=file+'.writing-'+process.pid;
  await fs.writeFile(tmp,JSON.stringify(obj),{mode:0o600});await fs.rename(tmp,file);
@@ -115,7 +116,7 @@ async function observe(){
   const due=[...openingAudit,...withheldAudit].some(e=>e.outcome==='PENDING'&&started>=e.call.target+303000)||memory.some(e=>e.outcome==='PENDING'&&started>=e.target+303000);
   const {openingWork,settlementWork}=goldObserverWorkWindow(started,goldMarketSession(started).open,due);
   if(!(await sidecarWorkAllowed(started))&&!openingWork&&!settlementWork){
-   previousQuotes=[];
+   previousQuotes=[];flowPrevious=null;flowCurrent=null;flowScope='';
    return;
   }
   // Sample the shared proxy endpoints only near the opening. Never delay a
@@ -135,6 +136,10 @@ async function observe(){
       .then(t=>{tokenFlow=retainGoldVenueSamples(t,tokenFlow,Date.now());})
       .catch(()=>{tokenFlow=retainGoldVenueSamples(null,tokenFlow,Date.now());})
       .finally(()=>{tokenRefresh=null;});
+  }
+  if(openingWork&&started-newsAttempt>=90000&&!newsRefresh){
+    newsAttempt=started;
+    newsRefresh=json('/api/news').then(p=>{newsPacket=p;}).catch(()=>{newsPacket=null;}).finally(()=>{newsRefresh=null;});
   }
   const refresh=Date.now()-chartAttempt>=15000&&(!chart||Date.now()-chartAt>=30000);
   if(refresh&&!chartRefresh){
@@ -158,10 +163,14 @@ async function observe(){
   const q=quote,session=goldMarketSession(now).open;
   const feedFresh=g?.fresh===true&&now-contextFetchedAt<45000;
   const flow=combineGoldLiquidity(perpFlow,tokenFlow,now,session);
+  if(!session||!feedFresh||flowScope!==source){flowPrevious=null;flowCurrent=null;flowScope=source;}
+  if(session&&feedFresh&&flow.asOf!=null&&(!flowCurrent||flow.asOf>flowCurrent.asOf)){
+    flowPrevious=flowCurrent;flowCurrent=flow;
+  }
   // Independent observations include candles with no directional alert.
   // Record one sample per M5 before its open, then settle only closed M1.
   const memoryNext=settleMarketMemory(memory,now,feedFresh?source:'',feedFresh?m1:[]);
-  const snapshot=feedFresh&&session?captureMarketMemory(now,source,m1,q,flow,g?.chartHigherFrames):null;
+  const snapshot=feedFresh&&session?captureMarketMemory(now,source,m1,q,flow,g?.chartHigherFrames,{quotes:previousQuotes,priorFlow:flowPrevious,news:newsPacket}):null;
   if(snapshot&&!memoryNext.some(e=>e.target===snapshot.target&&e.source===snapshot.source)){
     memoryNext.push(snapshot);
     console.info('[GOLD-MARKET-MEMORY] OBSERVED',JSON.stringify(snapshot));

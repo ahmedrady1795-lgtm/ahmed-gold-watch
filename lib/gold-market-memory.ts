@@ -1,3 +1,4 @@
+import {assessPrewave,type PrewaveDecision,type PrewaveFlow} from './sniper-prewave.ts';
 import {analyzeIctH4,assessIctDecision,type IctDecision} from './ict-h4-context.ts';
 import {goldOpeningRegime,type GoldRegime,type OpeningSide} from './gold-opening-call.ts';
 import {acceptGoldPulse} from './gold-tick-quality.ts';
@@ -10,6 +11,7 @@ export type MarketMemoryRow={
  regime:GoldRegime;baseline:OpeningSide;trend:OpeningSide;atr:number;
  flowAt:number|null;flowDelta:number|null;fastDelta:number|null;flowSources:number;flowSide:OpeningSide;
  ictShadow?:IctDecision;
+ prewave?:PrewaveDecision;
  compressionShadow?:{version:'COMPRESSION_CHALLENGER_V1';side:'BUY'|'SELL';basis:'PERSISTENT_PROXY'|'INVERSE_BODY';issuedAt:number};
  session:string;outcome:'PENDING'|'UNKNOWN'|'SETTLED';settledAt?:number;
  open?:number;close?:number;high?:number;low?:number;direction?:Side;
@@ -35,7 +37,7 @@ export function marketSessionBucket(at:number){
  const h=new Date(at).getUTCHours();
  return h<7?'ASIA_UTC':h<13?'EUROPE_UTC':h<17?'OVERLAP_UTC':h<22?'US_UTC':'LATE_UTC';
 }
-export function captureMarketMemory(now:number,source:string,raw:unknown,quote:any,flow:GoldCombinedLiquidity,frames?:{h1?:unknown;m5?:unknown}):MarketMemoryRow|null{
+export function captureMarketMemory(now:number,source:string,raw:unknown,quote:any,flow:GoldCombinedLiquidity,frames?:{h1?:unknown;m5?:unknown},pre?:{quotes:readonly any[];priorFlow?:PrewaveFlow|null;news?:any}):MarketMemoryRow|null{
  const target=(Math.floor(now/300000)+1)*300000;
  if(target-now>30000||target-now<1000||!goldQuoteMatchesCandles(quote?.source,source))return null;
  const tick=acceptGoldPulse(quote,now);
@@ -62,7 +64,13 @@ export function captureMarketMemory(now:number,source:string,raw:unknown,quote:a
    else if(r.baseline!=='WAIT')compressionShadow={version:'COMPRESSION_CHALLENGER_V1',side:r.baseline==='BUY'?'SELL':'BUY',basis:'INVERSE_BODY',issuedAt:now};
  }
  const ictShadow=frames?.h1?assessIctDecision(analyzeIctH4(frames.h1,now),{now,price:tick.price,quoteAt:tick.sourceTime,sourceReady:true,m1:raw,m5:frames.m5,flow}):undefined;
+ const quotes=pre?[...pre.quotes.slice(-2),quote].map(q=>{
+   const v=q?.source===quote.source&&q?.ok===true&&q.fetchedAt<=now?acceptGoldPulse(q,now):null;
+   return v?{at:v.sourceTime,price:v.price}:{at:NaN,price:NaN};
+ }):[];
+ const prewave=pre?assessPrewave({now,price:tick.price,quoteAt:tick.sourceTime,sourceReady:true,m1:raw,quotes,flow,priorFlow:pre.priorFlow,news:pre.news}):undefined;
  return {target,observedAt:now,source,quoteAt:tick.sourceTime,mid:tick.price,
+   ...(prewave?{prewave}:{}),
    ...(ictShadow?{ictShadow}:{}),
    ...(compressionShadow?{compressionShadow}:{}),
    spread:tick.bid!=null&&tick.ask!=null&&tick.ask>tick.bid?tick.ask-tick.bid:null,
@@ -163,6 +171,32 @@ export function ictShadowReport(rows:readonly MarketMemoryRow[]){
  }
  return {observed,issued,graded,hits,baselineHits,firstN,firstHits,baselineFirstHits,missedFirst,tradeAuthorized:false};
 }
+/** Separate prospective cohorts, no automatic promotion. */
+export function prewaveReport(rows:readonly MarketMemoryRow[],now=Date.now()){
+ const seen=new Set<string>(),groups=new Map<string,{observed:number;issued:number;settled:number;strong:number;missed:number;paired:number;hits:number;baselineHits:number;onlyModel:number;onlyBaseline:number}>();
+ for(const r of rows){
+  const p=r.prewave;
+  if(!p||p.version!=='PREWAVE_V1'||p.tradeAuthorized!==false||p.issuedAt!==r.observedAt||p.issuedAt>now||
+   r.target-p.issuedAt<1000||r.target-p.issuedAt>30000)continue;
+  const id=r.source+'|'+r.target;if(seen.has(id))continue;seen.add(id);
+  const key=[r.source,r.regime,p.stage,p.newsRisk,p.profileBasis].join('|');
+  const g=groups.get(key)??{observed:0,issued:0,settled:0,strong:0,missed:0,paired:0,hits:0,baselineHits:0,onlyModel:0,onlyBaseline:0};
+  groups.set(key,g);g.observed++;
+  const side=p.side==='BUY'||p.side==='SELL';if(side)g.issued++;
+  if(r.outcome!=='SETTLED'||!Number.isFinite(r.settledAt)||r.settledAt!<r.target+303000||r.settledAt!>now)continue;
+  g.settled++;
+  if(r.firstThreshold!=='BUY'&&r.firstThreshold!=='SELL')continue;
+  g.strong++;if(!side){g.missed++;continue;}
+  if(r.baseline!=='BUY'&&r.baseline!=='SELL')continue;
+  const hit=p.side===r.firstThreshold,b=r.baseline===r.firstThreshold;
+  g.paired++;if(hit)g.hits++;if(b)g.baselineHits++;if(hit&&!b)g.onlyModel++;if(b&&!hit)g.onlyBaseline++;
+ }
+ return {groups:[...groups].map(([key,g])=>{
+  const n=g.onlyModel+g.onlyBaseline,z=1.96,p=n?g.onlyModel/n:0;
+  const lower=n?(p+z*z/(2*n)-z*Math.sqrt((p*(1-p)+z*z/(4*n))/n))/(1+z*z/n):0;
+  return {key,...g,pairedLower95:lower,researchEdge:g.paired>=40&&n>=20&&g.hits>g.baselineHits&&lower>.5};
+ }),tradeAuthorized:false};
+}
 export function marketMemoryReport(rows:readonly MarketMemoryRow[]){
  const groups=new Map<string,MarketMemoryRow[]>();
  for(const r of rows){
@@ -175,7 +209,7 @@ export function marketMemoryReport(rows:readonly MarketMemoryRow[]){
    const rs=all.filter(r=>r.outcome==='SETTLED'),strong=rs.filter(r=>Math.abs(r.moveAtr??0)>=1);
    return {key,n:rs.length,strong:strong.length,strongUp:strong.filter(r=>r.direction==='BUY').length,
    strongDown:strong.filter(r=>r.direction==='SELL').length,flowCovered:rs.filter(r=>r.flowSources>=2).length};
- }),compressionShadow:compressionShadowReport(rows),ictShadow:ictShadowReport(rows),scope:'FORWARD_RESEARCH_NO_TRADE_PROFIT'};
+ }),compressionShadow:compressionShadowReport(rows),ictShadow:ictShadowReport(rows),prewave:prewaveReport(rows),scope:'FORWARD_RESEARCH_NO_TRADE_PROFIT'};
 }
 
 export function mergeMarketMemory(now:number,...inputs:unknown[]){return mergeMemoryForSources(now,['Biquote · MT5 XAUUSD candles','Deriv · XAUUSD'],...inputs);}

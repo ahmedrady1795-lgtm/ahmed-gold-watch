@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {captureMarketMemory,settleMarketMemory,mergeMarketMemory,marketMemoryReport,compressionShadowReport} from '../lib/gold-market-memory.ts';
+import {captureMarketMemory,settleMarketMemory,mergeMarketMemory,marketMemoryReport,compressionShadowReport,prewaveReport} from '../lib/gold-market-memory.ts';
 const target=Date.parse('2026-11-26T19:35:00Z'),now=target-20000;
 const source='Biquote · MT5 XAUUSD candles';
 const bars=Array.from({length:16},(_,i)=>{const p=3500+i*.1;return {time:target-(17-i)*60000,open:p,close:p+.05,high:p+.1,low:p-.1};});
@@ -41,3 +41,13 @@ const result=compressionShadowReport([judged,judged]).groups.find(g=>g.basis==='
 assert.equal(result.graded,1);assert.equal(result.hits,0);assert.equal(result.baselineHits,1);
 assert.equal(compressionShadowReport([{...judged,compressionShadow:{...judged.compressionShadow,issuedAt:target}}]).groups[1].issued,0);
 console.log('PASS compression challenger freezes pre-open, separates proxy and inverse-body, compares paired outcomes');
+
+const recorded=captureMarketMemory(now,source,bars,q,flow,undefined,{quotes:[]});
+assert.equal(recorded.prewave.version,'PREWAVE_V1');
+assert.equal(recorded.prewave.side,'WAIT');
+const missed=settleMarketMemory([recorded],target+303000,source,future)[0];
+const cohort=prewaveReport([missed,missed],target+303000).groups[0];
+assert.equal(cohort.observed,1);assert.equal(cohort.missed,1);
+assert.equal(prewaveReport([missed],target).groups[0].settled,0);
+assert.deepEqual(mergeMarketMemory(target+303000,[recorded],[{...missed,prewave:{...recorded.prewave,side:'BUY'}}])[0].prewave,recorded.prewave);
+console.log('PASS prewave immutable memory, missed moves and no future outcomes');
