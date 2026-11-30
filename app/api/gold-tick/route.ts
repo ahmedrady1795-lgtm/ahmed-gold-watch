@@ -40,8 +40,11 @@ export async function GET(request:Request){
 
   try{
     const q=await getQuoteData({forceExternal:true});
-    const sourceTime=Number(q.sourceTime)||Number(q.fetchedAt)||now;
-    const ageMs=Math.max(0,now-sourceTime);
+    const observedAt=Date.now();
+    const rawSourceTime=Number(q.sourceTime);
+    const sourceTime=Number.isFinite(rawSourceTime)&&rawSourceTime>0?rawSourceTime:null;
+    const ageMs=sourceTime===null?null:observedAt-sourceTime;
+    const verified=ageMs!==null&&ageMs>=0&&ageMs<=10000&&q.status==='live';
     return Response.json({
       ok:true,
       symbol:'XAU/USD',
@@ -53,7 +56,8 @@ export async function GET(request:Request){
       providerSourceTime:q.sourceTime,
       receivedAt:q.fetchedAt,
       ageMs,
-      status:q.status,
+      status:verified?'live':q.status==='live'?'delayed':q.status,
+      degraded:!verified,
       mode:'external',
       source:q.source,
       brokerSymbol:null,

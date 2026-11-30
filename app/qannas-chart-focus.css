@@ -348,3 +348,24 @@
 
 .sniper-command-below.sniper-chart-command [data-opening-side="BUY"] strong{color:#64e9bf}
 .sniper-command-below.sniper-chart-command [data-opening-side="SELL"] strong{color:#ff97ad}
+
+/* Compact responsive terminal: real chart unobstructed, live feed and
+   execution sample separately identified, short plans outside SVG. */
+.sniper-m15-panel .qannas-market-strip{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:8px 0;align-items:stretch}
+.qannas-market-strip:has(>.qannas-live-price:only-child){grid-template-columns:minmax(0,1fr)}
+.qannas-live-price,.qannas-meter-card,.qannas-short-scalp{background:#0c1a25;border:1px solid #2a414f;border-radius:12px;padding:10px;color:#deebf3;min-width:0;box-sizing:border-box}
+.qannas-live-price{display:grid;grid-template-columns:1fr auto;align-items:center;gap:5px;font-variant-numeric:tabular-nums}
+.qannas-live-price>div{display:grid;gap:4px}.qannas-live-price strong{font-size:clamp(17px,4vw,25px);line-height:1.2;color:#e9f4fa}
+.qannas-live-price small,.qannas-short-scalp small{font-size:11px;color:#a8bcc8;line-height:1.5}
+.qannas-live-badge{font-size:10px;color:#e5b66a;border:1px solid currentColor;border-radius:20px;padding:2px 7px;text-align:center}
+.qannas-live-price[data-live="true"] .qannas-live-badge{color:#62e6b0}.qannas-price-source{grid-column:1/-1;overflow-wrap:anywhere}
+.qannas-meter-card{display:grid;align-content:center}.qannas-meter-card .gold-liquidity-meter{gap:6px}.qannas-meter-card .gold-meter-label{font-size:11px}
+.qannas-meter-card .gold-meter-source{font-size:10px;white-space:normal;overflow-wrap:anywhere}.qannas-meter-card .gold-meter-row b{font-size:12px}
+.qannas-short-scalp{margin:8px 0;display:grid;gap:8px}.qannas-short-scalp header,.qannas-scalp-direction{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.qannas-scalp-direction[data-side="BUY"]{color:#62e6b0}.qannas-scalp-direction[data-side="SELL"]{color:#fa92a4}
+.qannas-scalp-levels{display:grid;grid-template-columns:repeat(auto-fit,minmax(98px,1fr));gap:6px}
+.qannas-scalp-levels>div{display:grid;gap:4px;border:1px solid #2c424e;border-radius:8px;background:#101f2b;padding:8px;min-width:0;font-variant-numeric:tabular-nums}
+.qannas-scalp-levels b{font-size:14px}.qannas-scalp-levels [data-kind="target"] b{color:#62e6b0}.qannas-scalp-levels [data-kind="stop"] b{color:#fa92a4}
+.qannas-scalp-empty{padding:4px 0}
+.sniper-m15-panel .sniper-m15-view-controls{display:flex;flex-wrap:wrap;gap:6px}.sniper-m15-panel .sniper-m15-view-controls button{border-radius:8px;min-height:32px}
+@media(max-width:370px){.sniper-m15-panel .qannas-market-strip{grid-template-columns:minmax(0,1fr)}}

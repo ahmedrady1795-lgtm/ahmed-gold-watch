@@ -12,6 +12,8 @@ import {observeGoldProxyFlow} from '../lib/gold-proxy-readout';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import SniperM15Summary from './SniperM15Summary';
 import IctH4Chart from './IctH4Chart';
+import ShortScalpStrip,{LivePriceStrip} from './ShortScalpStrip';
+import {liveQuoteStatus,shortScalpDisplay,type ShortSetup} from '../lib/short-scalp-display';
 import {assessPrewave,type PrewaveFlow} from '../lib/sniper-prewave';
 import {analyzeIctH4,assessIctDecision} from '../lib/ict-h4-context';
 import EarlyMoveAlert from './EarlyMoveAlert';
@@ -1480,6 +1482,15 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
      String(chartLead?.reason||''):
    commandFollowing?'حركة مرصودة بعد بدايتها · ليست تنبيه دخول مبكر · '+m5Cue.detail:
    commandFastLive?'لا توجد تهيئة مبكرة مكتملة':'تجديد بيانات السعر';
+ const livePriceState=liveQuoteStatus({asset,now,open:marketOpen&&!providerTransition,chartSource:x?.candleSource,quote:liveQuote});
+ const shortSetup:ShortSetup|null=commandWatch&&!conflict&&commandTrigger!=null&&commandInvalidation!=null?
+   {side:commandSide,entry:commandTrigger,stop:commandInvalidation,
+    targets:commandM1?movementSignal.targets:commandTarget!=null?[commandTarget]:[],
+    horizon:commandM1?1:5,
+    issuedAt:commandM1?movementSignal.sourceAt:commandGold?goldSpotPlan!.issuedAt:commandM5?m5Cue.asOf:null}:null;
+ const scalpDisplay=shortScalpDisplay({now,quote:livePriceState,setup:shortSetup,
+   bars:shortSetup?.horizon===1?m.candles:x?.chartHigherFrames?.m5,conflict,
+   spread:typeof liveQuote?.ask==='number'&&typeof liveQuote?.bid==='number'&&liveQuote.bid>0&&liveQuote.ask>liveQuote.bid?liveQuote.ask-liveQuote.bid:null});
  const commandText=String(commandWhy||'').split(' · ')[0].slice(0,68);
  // Opportunity labels use the live observer and its immutable issued records.
  const earlyMarkerVisible=Boolean(!conflict&&goldSpotPlan&&goldSpotPlan.trigger>=lo&&goldSpotPlan.trigger<=hi);
@@ -1537,6 +1548,26 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
        onClick={()=>setShowHistoricalExtension(v=>!v)}
        title="مد مسار السعر المشروط دون أي شموع مستقبلية">
        {showHistoricalExtension?'أول 12 خطوة':'مد المسار للأهداف'}</button>}
+   </div>
+   <div className="qannas-market-strip"><LivePriceStrip quote={livePriceState}/>
+   {asset==='GOLD'&&<aside className="qannas-meter-card"
+     data-gold-proxy-status={goldProxyReadout?.status} data-gold-perp-status={goldPerpReadout?.status}
+     data-meter-state={displayedGold.state} title={displayedGold.detail}>
+     <div className="gold-liquidity-meter" data-meter-state={displayedGold.state}>
+       <b className="gold-meter-label">ضغط التنفيذ البديل · {displayedGold.liveSources}/{GOLD_LIQUIDITY_SOURCE_COUNT}</b>
+       <div className="gold-meter-row" style={{display:'flex',justifyContent:'space-between',gap:6}}>
+         <b style={{color:displayedGold.displayStatus==='LAST'?'#93a4b3':'#62e6b0'}}>شراء {displayedGold.buyPct!=null?displayedGold.buyPct+'%':'—'}</b>
+         <b style={{color:displayedGold.displayStatus==='LAST'?'#93a4b3':'#fa92a4'}}>بيع {displayedGold.sellPct!=null?displayedGold.sellPct+'%':'—'}</b>
+       </div>
+       <div className="gold-meter-battery" aria-label={displayedGold.displayStatus==='LAST'?'آخر قراءة محفوظة غير حية':'نسبة التنفيذ المجمعة للمصادر الحديثة'}
+         style={{display:'block',height:9,borderRadius:4,overflow:'hidden',
+           background:displayedGold.liveSources>0&&displayedGold.buyPct!=null?
+             'linear-gradient(to right,#62e6b0 0%,#62e6b0 '+displayedGold.buyPct+'%,#fa92a4 '+displayedGold.buyPct+'%,#fa92a4 100%)':'#293745'}}/>
+       <span className="gold-meter-source">{displayedGold.displayStatus==='LAST'?'آخر قراءة · غير حية':displayedGold.state==='CONFLICT'?'تعارض المصادر':displayedGold.state==='UNAVAILABLE'?'غير متاح':displayedGold.coverage==='PARTIAL'?'مصدر واحد · عينة محدودة':displayedGold.state==='BUY'?'ضغط شراء':displayedGold.state==='SELL'?'ضغط بيع':'متوازن'}{displayedGold.ageSeconds!=null?' · '+displayedGold.ageSeconds+'ث':''}</span>
+        {displayedGold.sources.length>0&&<span className="gold-meter-source">{displayedGold.sources.map(s=>s.split(' ')[0]+' '+(s.includes('PAXG')?'PAXG':'XAU')).join(' · ')}</span>}
+       {displayedGold.displayStatus!=='LAST'&&combinedGold.stableSources!=null&&combinedGold.stableSources>0&&<span className="gold-meter-source">سجل 60ث · {combinedGold.stableSources}/{combinedGold.sources.length}</span>}
+     </div>
+   </aside>}
    </div>
    {showIctH4&&<IctH4Chart hours={x?.chartHigherFrames?.h1} now={now} asset={asset} source={x?.candleSource} decision={ictDecision}/>}
     {/* Compact signal status is printed INSIDE real M5 SVG, not a giant paragraph. */}
@@ -2125,24 +2156,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
        <text x={end-2} y={H-17} fill="#aebdc8" fontSize="11" textAnchor="end" direction="ltr">
          {renderedBars.length?'PATH'+(showHistoricalExtension?' · أهداف':''):'M5'}</text>
      </svg>
-   {goldMeter&&goldProxyReadout&&<aside className="gold-meter-left sniper-chart-gold-proxy"
-     data-gold-proxy-status={goldProxyReadout.status} data-gold-perp-status={goldPerpReadout?.status}
-     data-meter-state={displayedGold.state} title={displayedGold.detail}>
-     <div className="gold-liquidity-meter" data-meter-state={displayedGold.state}>
-       <b className="gold-meter-label">ضغط التنفيذ البديل · {displayedGold.liveSources}/{GOLD_LIQUIDITY_SOURCE_COUNT}</b>
-       <div className="gold-meter-row" style={{display:'flex',justifyContent:'space-between',gap:6}}>
-         <b style={{color:displayedGold.displayStatus==='LAST'?'#93a4b3':'#62e6b0'}}>شراء {displayedGold.buyPct!=null?displayedGold.buyPct+'%':'—'}</b>
-         <b style={{color:displayedGold.displayStatus==='LAST'?'#93a4b3':'#fa92a4'}}>بيع {displayedGold.sellPct!=null?displayedGold.sellPct+'%':'—'}</b>
-       </div>
-       <div className="gold-meter-battery" aria-label={displayedGold.displayStatus==='LAST'?'آخر قراءة محفوظة غير حية':'نسبة التنفيذ المجمعة للمصادر الحديثة'}
-         style={{display:'block',height:9,borderRadius:4,overflow:'hidden',
-           background:displayedGold.liveSources>0&&displayedGold.buyPct!=null?
-             'linear-gradient(to right,#62e6b0 0%,#62e6b0 '+displayedGold.buyPct+'%,#fa92a4 '+displayedGold.buyPct+'%,#fa92a4 100%)':'#293745'}}/>
-       <span className="gold-meter-source">{displayedGold.displayStatus==='LAST'?'آخر قراءة · غير حية':displayedGold.state==='CONFLICT'?'تعارض المصادر':displayedGold.state==='UNAVAILABLE'?'غير متاح':displayedGold.coverage==='PARTIAL'?'مصدر واحد · عينة محدودة':displayedGold.state==='BUY'?'ضغط شراء':displayedGold.state==='SELL'?'ضغط بيع':'متوازن'}{displayedGold.ageSeconds!=null?' · '+displayedGold.ageSeconds+'ث':''}</span>
-        {displayedGold.sources.length>0&&<span className="gold-meter-source">{displayedGold.sources.map(s=>s.split(' ')[0]+' '+(s.includes('PAXG')?'PAXG':'XAU')).join(' · ')}</span>}
-       {displayedGold.displayStatus!=='LAST'&&combinedGold.stableSources!=null&&combinedGold.stableSources>0&&<span className="gold-meter-source">سجل 60ث · {combinedGold.stableSources}/{combinedGold.sources.length}</span>}
-     </div>
-   </aside>}
+
    </div>
    <aside className={'sniper-chart-command sniper-command-below is-'+commandState.toLowerCase()}
      data-qannas-chart-signal={commandState}
@@ -2217,6 +2231,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
      <EarlyMoveAlert key={asset} asset={asset} now={now}
        marketOpen={marketOpen} onSignal={onChartLead} compact/>
    </aside>
+     <ShortScalpStrip plan={scalpDisplay}/>
      <small className="sniper-chart-source-note">
        شموع M5 فعلية · {String(x?.candleSource||'المصدر غير متاح')}
      </small>

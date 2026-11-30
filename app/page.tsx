@@ -278,8 +278,8 @@ export default function Home(){
         const j=await r.json();
         if(!r.ok||!j?.ok){nextDelay=3000;return;}
         if(deriv!==wantsDeriv()||(!deriv&&Date.now()-lastStreamTick<3500))return;
-        const price=Number(j.price),bid=Number(j.bid),ask=Number(j.ask),at=sourceTimestamp(j.sourceTime)||0;
-        if(!Number.isFinite(price)||price<=0||!Number.isFinite(at)){nextDelay=3000;return;}
+        const price=Number(j.price),bid=Number(j.bid),ask=Number(j.ask),at=sourceTimestamp(j.sourceTime);
+        if(!Number.isFinite(price)||price<=0||at===null||at>Date.now()+2000){nextDelay=3000;return;}
         const mode=String(j.mode||'external');
         nextDelay=mode==='broker'?2500:mode==='external'?3000:4000;
 
@@ -319,7 +319,7 @@ export default function Home(){
   const goldAt=Number(goldTick?.sourceTime||aiGold?.sourceTime||0);
   const goldFresh=Boolean(goldTick?.ok&&Number(goldTick?.receivedAt||goldAt)&&now-Number(goldTick?.receivedAt||goldAt)<10000);
   const goldSourceFresh=validSourceTime(goldAt||null,now);
-  const goldBrokerLive=Boolean(goldFresh&&goldSourceFresh&&goldTick?.mode==='broker');
+  const goldBrokerLive=Boolean(goldFresh&&goldSourceFresh&&goldTick?.mode==='broker'&&goldTick?.status==='live'&&!goldTick?.degraded);
   const goldStreamLive=Boolean(goldFresh&&goldSourceFresh&&goldTick?.mode==='stream'&&goldTick?.status==='live');
   const goldPulse=Boolean(goldFresh&&goldSourceFresh&&goldTick?.mode==='external'&&goldTick?.status==='live');
   const goldDelayed=Boolean(goldFresh&&goldTick?.mode==='external'&&goldTick?.status!=='live');

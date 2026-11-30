@@ -42,3 +42,6 @@ const thin=retainGoldVenueSamples({...a,observedAt:now,count:3,tradeDeltaPct:100
 assert.equal(thin.venueSamples.find(v=>v.source===a.source).count,a.count);
 assert.equal(combineGoldLiquidity(bad,null,now+12000,true).sources.length,0);
 console.log('PASS: invalid refresh does not evict live sample; source count is honest');
+
+const thinner={...a,count:3,tradeDeltaPct:100,executionHistory:history};
+assert.equal(combineGoldLiquidity({...a,venueSamples:[a,thinner]},null,now,true).buyPct,20,'thin duplicate cannot displace populated tape merely by supplying history');

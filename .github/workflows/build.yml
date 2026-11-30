@@ -100,6 +100,7 @@ jobs:
       - run: node tests/four-hour-structure.cjs
       - run: node tests/ict-h4-context.cjs
       - run: node tests/sniper-prewave.cjs
+      - run: node tests/short-scalp-display.cjs
       - run: node tests/liquidity-foundation.cjs
       - run: node tests/optional-market-evidence.cjs
       - run: node tests/gold-feed-order.cjs

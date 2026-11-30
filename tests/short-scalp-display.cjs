@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript');
+const ex={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/short-scalp-display.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,{exports:ex});
+const {liveQuoteStatus,shortScalpDisplay}=ex;
+const t=Date.parse('2026-12-01T08:00:00Z'),now=t+5000;
+const input={asset:'GOLD',now,open:true,chartSource:'Biquote · MT5 XAUUSD candles',quote:{ok:true,status:'live',source:'Biquote · MT5 XAUUSD WebSocket',sourceTime:now-1000,price:100}};
+const q=liveQuoteStatus(input);assert.equal(q.ready,true);
+for(const patch of [{sourceTime:null},{sourceTime:now-12000},{sourceTime:now+1},{mode:'analysis_proxy'},{source:'Deriv · XAUUSD'},{degraded:true},{status:'delayed'}])assert.equal(liveQuoteStatus({...input,quote:{...input.quote,...patch}}).ready,false);
+const bars=Array.from({length:15},(_,i)=>({time:t-(15-i)*60000,open:100,close:100,high:100.5,low:99.5}));
+const a={now,quote:q,setup:{side:'BUY',entry:100.2,stop:99.6,targets:[100.1,101.2,102,105],horizon:1,issuedAt:now-1000},bars,conflict:false,spread:.05};
+const plan=shortScalpDisplay(a);assert.equal(plan.ready,true);assert.equal(JSON.stringify(plan.targets),'[101.2,102]');assert.equal(plan.tradeAuthorized,false);
+assert.equal(shortScalpDisplay({...a,conflict:true}).ready,false);
+assert.equal(shortScalpDisplay({...a,quote:{...q,price:100.3}}).ready,false);
+assert.equal(shortScalpDisplay({...a,setup:{...a.setup,targets:[]}}).ready,false);
+assert.equal(shortScalpDisplay({...a,bars:bars.slice(1)}).ready,false);
+console.log('PASS genuine same-source time, delayed and conflicting quotes, short structural target and cost constraints');

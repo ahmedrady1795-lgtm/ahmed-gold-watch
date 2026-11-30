@@ -68,7 +68,7 @@ export function combineGoldLiquidity(perp:PaxgFlow|null|undefined,token:PaxgFlow
        const stable=100*(history.buy60s-history.sell60s)/(history.buy60s+history.sell60s);
        d=.20*d+.80*stable;stabilized=true;
      }
-     if(old&&old.at===f.tradeAt&&(old.stable&&!stabilized||old.stable===stabilized&&old.count>=f.count))continue;
+     if(old&&old.at===f.tradeAt&&(old.count>f.count||old.stable&&!stabilized||old.stable===stabilized&&old.count>=f.count))continue;
      rows.set(source,{source,delta:d,raw:f.tradeDeltaPct!,weight,at:f.tradeAt,count:f.count,stable:stabilized});
    }
  }
