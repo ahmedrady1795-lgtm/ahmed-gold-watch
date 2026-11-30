@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript');
+const ex={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/ict-h4-context.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,{exports:ex});
+const {closedIctHours,aggregateIctHours,analyzeIctH4}=ex;
+const H=3600000,t=Date.parse('2026-11-16T00:00:00Z'),now=t+144*H;
+const bars=Array.from({length:144},(_,i)=>({time:t+i*H,open:100+i*.1,close:100+i*.1+.04,high:100+i*.1+.2,low:100+i*.1-.1}));
+const h=closedIctHours(bars,now),h4=aggregateIctHours(h,4,now);
+assert.equal(h4.length,36);assert.equal(h4[0].open,bars[0].open);assert.equal(h4[0].close,bars[3].close);
+assert.equal(aggregateIctHours(h,24,now).length,6);
+assert.equal(aggregateIctHours(h.filter((_,i)=>i!==2),4,now).length,35);
+assert.equal(aggregateIctHours(closedIctHours([...bars,{...bars[2],close:101}],now),4,now).length,35);
+assert.equal(aggregateIctHours(closedIctHours(bars,now-1),4,now-1).length,35);
+const s=analyzeIctH4(bars,now);assert.equal(s.ready,true);assert.equal(s.tradeAuthorized,false);
+assert.equal(JSON.stringify(analyzeIctH4([...bars,{...bars[0],time:now}],now)),JSON.stringify(s));
+assert.equal(analyzeIctH4(bars.slice(0,12),now).ready,false);
+assert.equal(analyzeIctH4(bars,now+24*H).ready,false);
+assert.equal(s.pivots.every(p=>p.at>=p.time+12*H),true);
+console.log('PASS complete UTC H4/D1 aggregation, gap and duplicate handling, no future or partial candles, no trading authorization');

@@ -11,6 +11,7 @@ import type {PaxgSide} from '../lib/paxg-flow';
 import {observeGoldProxyFlow} from '../lib/gold-proxy-readout';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import SniperM15Summary from './SniperM15Summary';
+import IctH4Chart from './IctH4Chart';
 import EarlyMoveAlert from './EarlyMoveAlert';
 import {buildM15HuntPreview} from '../lib/sniper-m15-hunt-preview';
 import {detectLiquidityMagnets} from '../lib/sniper-liquidity-magnets';
@@ -94,6 +95,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
  const [chosen,setChosen]=useState<'GOLD'|'BTC'>('GOLD');
  const [showLiquidity,setShowLiquidity]=useState(true);
  const [showExtra,setShowExtra]=useState(false);
+  const [showIctH4,setShowIctH4]=useState(false);
  const [showHistoricalExtension,setShowHistoricalExtension]=useState(false);
  const [focusView,setFocusView]=useState(true);
  const [liveRadar,setLiveRadar]=useState<RadarView|null>(null);
@@ -1509,13 +1511,15 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
        aria-pressed={showExtra} onClick={()=>setShowExtra(v=>!v)}
        title="عرض أو إخفاء التفاصيل الفنية الثانوية">
        {showExtra?'إخفاء علامات الرسم':'علامات الرسم'}</button>
+      <button type="button" className="sniper-m15-extra-toggle" aria-pressed={showIctH4} onClick={()=>setShowIctH4(v=>!v)}>H4 · ICT / SMC</button>
      {projected.ready&&<button type="button" className="sniper-m15-extension-toggle"
        aria-pressed={showHistoricalExtension}
        onClick={()=>setShowHistoricalExtension(v=>!v)}
        title="مد مسار السعر المشروط دون أي شموع مستقبلية">
        {showHistoricalExtension?'أول 12 خطوة':'مد المسار للأهداف'}</button>}
    </div>
-   {/* Compact signal status is printed INSIDE real M5 SVG, not a giant paragraph. */}
+   {showIctH4&&<IctH4Chart hours={x?.chartHigherFrames?.h1} now={now} asset={asset} source={x?.candleSource}/>}
+    {/* Compact signal status is printed INSIDE real M5 SVG, not a giant paragraph. */}
    <div className="sniper-m15-chart-box" id="sniper-performance"
      data-clean={!showExtra}>
      <svg viewBox={'0 0 '+W+' '+H} role="img" aria-label={
