@@ -256,3 +256,14 @@ for(const up of [true,false]){
  assert.equal(wave({...q,price:up?103:97}),null,'reclaimed level is not exhaustion');
 }
 console.log('PASS: failed extreme retest without fresh sweep, symmetric, no late chase');
+
+// A fresh-looking tick from BEFORE the rejection candle closed is not
+// contemporaneous confirmation of a pattern that is only known afterwards.
+for(const up of [true,false]){
+ const rows=up?waveBars:waveBars.map(b=>({...b,open:200-b.open,high:200-b.low,low:200-b.high,close:200-b.close}));
+ const q={now:start+5000,quoteAt:start-1,price:rows[9].close,sourceReady:true,m1:rows};
+ assert.equal(wave(q),null,'pre-close cached quote cannot validate closed reversal');
+ assert.equal(wave({...q,quoteAt:start})?.side,up?'SELL':'BUY');
+ assert.equal(wave({...q,now:NaN,quoteAt:start}),null);
+}
+console.log('PASS: closed wave-end confirmation requires causal post-close quote');

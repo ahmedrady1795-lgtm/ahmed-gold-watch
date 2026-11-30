@@ -194,7 +194,9 @@ export function detectWaveEnd(input:{now:number;price:number|null;quoteAt:number
  const rows=[...unique.values()].sort((a,b)=>a.time-b.time).slice(-10);
  if(rows.length!==10||rows.some((b,i)=>i>0&&b.time-rows[i-1].time!==60000))return null;
  const last=rows[9],leg=rows.slice(1,9);
- if(now-last.time-60000>75000)return null;
+ // The price used to validate rejection must be observed at or after the
+ // rejected candle closes, not a cached tick from inside that candle.
+ if(!Number.isFinite(now)||quoteAt<last.time+60000||now-last.time-60000>75000)return null;
  const ranges=leg.map(b=>b.high-b.low).sort((a,b)=>a-b);
  const atr=(ranges[3]+ranges[4])/2;
  if(!(atr>0)||atr>price*.03)return null;
