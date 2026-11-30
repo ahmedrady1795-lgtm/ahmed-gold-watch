@@ -46,7 +46,7 @@ try{
  assert.deepEqual(goldObserverWorkWindow(t+300000,true,false),{openingWork:false,settlementWork:false});
  assert.deepEqual(goldObserverWorkWindow(NaN,true,true),{openingWork:false,settlementWork:false});
  assert.match(worker,/goldObserverWorkWindow\(started,goldMarketSession\(started\)\.open,due\)/);
- assert.match(worker,/if\(!\(await sidecarWorkAllowed\(started\)\)&&!openingWork&&!settlementWork\)\{\s*previousQuotes=\[\];\s*return;/,
+ assert.match(worker,/if\(!\(await sidecarWorkAllowed\(started\)\)&&!openingWork&&!settlementWork\)\{\s*previousQuotes=\[\];\s*flowPrevious=null;flowCurrent=null;flowScope='';\s*return;/,
   'idle observer must skip all quote and history refreshes outside bounded windows');
  assert.match(radar,/if\(!\(await sidecarWorkAllowed\(now\)\)\)return;/,
   'M1 radar must skip idle chart and disk observations');
