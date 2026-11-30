@@ -16,7 +16,7 @@ import {buildM15HuntPreview} from '../lib/sniper-m15-hunt-preview';
 import {detectLiquidityMagnets} from '../lib/sniper-liquidity-magnets';
 import {fuseLocalSniper} from '../lib/sniper-local-fusion';
 import {localCandleMl} from '../lib/local-candle-ml';
-import {goldSignalConflict,goldLiquidityMeter,combineGoldLiquidity,goldLiquidityDisplay,type GoldCombinedLiquidity} from '../lib/gold-liquidity-meter';
+import {goldSignalConflict,goldLiquidityMeter,combineGoldLiquidity,goldLiquidityDisplay,GOLD_LIQUIDITY_SOURCE_COUNT,type GoldCombinedLiquidity} from '../lib/gold-liquidity-meter';
 import {GoldDepthHeatmap} from './GoldDepthHeatmap';
 import {useBtcCrossFlow} from './useBtcCrossFlow';
 import {reviewEarlyFailures} from '../lib/sniper-movement-proof';
@@ -2105,16 +2105,17 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
      data-gold-proxy-status={goldProxyReadout.status} data-gold-perp-status={goldPerpReadout?.status}
      data-meter-state={displayedGold.state} title={displayedGold.detail}>
      <div className="gold-liquidity-meter" data-meter-state={displayedGold.state}>
-       <b className="gold-meter-label">السيولة المجمعة · {displayedGold.liveSources}/4</b>
+       <b className="gold-meter-label">ضغط التنفيذ البديل · {displayedGold.liveSources}/{GOLD_LIQUIDITY_SOURCE_COUNT}</b>
        <div className="gold-meter-row" style={{display:'flex',justifyContent:'space-between',gap:6}}>
-         <b style={{color:'#62e6b0'}}>شراء {displayedGold.liveSources>0&&displayedGold.buyPct!=null?displayedGold.buyPct+'%':'—'}</b>
-         <b style={{color:'#fa92a4'}}>بيع {displayedGold.liveSources>0&&displayedGold.sellPct!=null?displayedGold.sellPct+'%':'—'}</b>
+         <b style={{color:displayedGold.displayStatus==='LAST'?'#93a4b3':'#62e6b0'}}>شراء {displayedGold.buyPct!=null?displayedGold.buyPct+'%':'—'}</b>
+         <b style={{color:displayedGold.displayStatus==='LAST'?'#93a4b3':'#fa92a4'}}>بيع {displayedGold.sellPct!=null?displayedGold.sellPct+'%':'—'}</b>
        </div>
-       <div className="gold-meter-battery" aria-label="نسبة التنفيذ المجمعة للمصادر الحديثة"
+       <div className="gold-meter-battery" aria-label={displayedGold.displayStatus==='LAST'?'آخر قراءة محفوظة غير حية':'نسبة التنفيذ المجمعة للمصادر الحديثة'}
          style={{display:'block',height:9,borderRadius:4,overflow:'hidden',
            background:displayedGold.liveSources>0&&displayedGold.buyPct!=null?
              'linear-gradient(to right,#62e6b0 0%,#62e6b0 '+displayedGold.buyPct+'%,#fa92a4 '+displayedGold.buyPct+'%,#fa92a4 100%)':'#293745'}}/>
        <span className="gold-meter-source">{displayedGold.displayStatus==='LAST'?'آخر قراءة · غير حية':displayedGold.state==='CONFLICT'?'تعارض المصادر':displayedGold.state==='UNAVAILABLE'?'غير متاح':displayedGold.coverage==='PARTIAL'?'مصدر واحد · عينة محدودة':displayedGold.state==='BUY'?'ضغط شراء':displayedGold.state==='SELL'?'ضغط بيع':'متوازن'}{displayedGold.ageSeconds!=null?' · '+displayedGold.ageSeconds+'ث':''}</span>
+        {displayedGold.sources.length>0&&<span className="gold-meter-source">{displayedGold.sources.map(s=>s.split(' ')[0]+' '+(s.includes('PAXG')?'PAXG':'XAU')).join(' · ')}</span>}
        {displayedGold.displayStatus!=='LAST'&&combinedGold.stableSources!=null&&combinedGold.stableSources>0&&<span className="gold-meter-source">سجل 60ث · {combinedGold.stableSources}/{combinedGold.sources.length}</span>}
      </div>
    </aside>}

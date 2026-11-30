@@ -32,3 +32,13 @@ const {goldSignalConflict}=load('lib/gold-liquidity-meter.ts');
 assert.equal(goldSignalConflict('SELL',{...live,strongSide:'BUY'},[]),true);
 assert.equal(goldSignalConflict('BUY',{...live,strongSide:'WAIT'},['SELL']),true);
 assert.equal(goldSignalConflict('BUY',{...live,strongSide:'BUY'},['BUY']),false);
+
+// Failed or thin refreshes must not replace a still-fresh valid venue observation.
+const {GOLD_LIQUIDITY_SOURCE_COUNT}=load('lib/gold-liquidity-meter.ts');
+assert.equal(GOLD_LIQUIDITY_SOURCE_COUNT,5);
+const bad=retainGoldVenueSamples({...a,tradeAt:now,observedAt:now,count:2,tradeDeltaPct:100},prior,now);
+assert.equal(bad.venueSamples.find(v=>v.source===a.source).tradeAt,a.tradeAt);
+const thin=retainGoldVenueSamples({...a,observedAt:now,count:3,tradeDeltaPct:100},prior,now);
+assert.equal(thin.venueSamples.find(v=>v.source===a.source).count,a.count);
+assert.equal(combineGoldLiquidity(bad,null,now+12000,true).sources.length,0);
+console.log('PASS: invalid refresh does not evict live sample; source count is honest');

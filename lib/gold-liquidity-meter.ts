@@ -2,6 +2,7 @@ import type {PaxgFlow} from './paxg-flow';
 export type GoldLiquidityMeter={state:'BUY'|'SELL'|'BALANCED'|'CONFLICT'|'UNAVAILABLE';
  delta:number|null;strength:number|null;label:string;source:string;ageSeconds:number|null;detail:string;dynamic?:string};
 const sources=['Bybit XAUUSDT perpetual','Binance XAUUSDT perpetual','OKX XAUUSDT perpetual','Binance PAXG/USDT proxy','Kraken PAXG/USD proxy'];
+export const GOLD_LIQUIDITY_SOURCE_COUNT=sources.length;
 /** Finite aggressive execution sample, not net capital inflow, resting
  * orders or global XAUUSD liquidity. A missing or old sample is never 0%. */
 export function goldLiquidityMeter(perp:PaxgFlow|null|undefined,token:PaxgFlow|null|undefined,now:number,open:boolean):GoldLiquidityMeter{
@@ -118,11 +119,12 @@ export function retainGoldVenueSamples(next:PaxgFlow|null,previous:PaxgFlow|null
    if(!packet)continue;
    for(const sample of [packet,...(packet.venueSamples??[])]){
      if(!sources.includes(sample.source||'')||sample.side==='UNAVAILABLE'||
+       !Number.isInteger(sample.count)||sample.count<3||!Number.isFinite(sample.tradeDeltaPct)||Math.abs(sample.tradeDeltaPct!)>100||
        !Number.isSafeInteger(sample.tradeAt)||sample.tradeAt<=0||sample.tradeAt>now||
        !Number.isSafeInteger(sample.observedAt)||sample.observedAt>now||sample.tradeAt>sample.observedAt||
        now-sample.tradeAt>10000||now-sample.observedAt>12000)continue;
      const key=sample.source!,old=map.get(key);
-     if(!old||sample.tradeAt>old.tradeAt||(sample.tradeAt===old.tradeAt&&sample.observedAt>=old.observedAt)){
+     if(!old||sample.tradeAt>old.tradeAt||(sample.tradeAt===old.tradeAt&&sample.count>=old.count&&sample.observedAt>=old.observedAt)){
        const histories=[packet.crossFlow?.venues.find(v=>v.source===key),sample.executionHistory,old?.executionHistory];
        const executionHistory=histories.filter(h=>h&&h.source===key&&h.asOf<=now&&now-h.asOf<=10000)
          .sort((a,b)=>b!.asOf-a!.asOf)[0];
