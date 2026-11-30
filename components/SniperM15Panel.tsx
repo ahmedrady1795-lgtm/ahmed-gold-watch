@@ -12,6 +12,7 @@ import {observeGoldProxyFlow} from '../lib/gold-proxy-readout';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import SniperM15Summary from './SniperM15Summary';
 import IctH4Chart from './IctH4Chart';
+import {analyzeIctH4,assessIctDecision} from '../lib/ict-h4-context';
 import EarlyMoveAlert from './EarlyMoveAlert';
 import {buildM15HuntPreview} from '../lib/sniper-m15-hunt-preview';
 import {detectLiquidityMagnets} from '../lib/sniper-liquidity-magnets';
@@ -588,6 +589,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
    marketOpen&&m.historyFresh&&m.sniper.view.priceFresh&&!providerTransition&&Boolean(x?.candleSource)),
    [asset,x?.candleSource,m.candles,now,marketOpen,m.historyFresh,m.sniper.view.priceFresh,providerTransition]);
  const combinedGold=useMemo(()=>combineGoldLiquidity(goldPerp,paxg,now,asset==='GOLD'&&marketOpen),[goldPerp,paxg,now,asset,marketOpen]);
+ const ictDecision=useMemo(()=>showIctH4?assessIctDecision(analyzeIctH4(x?.chartHigherFrames?.h1,now),{now,price:price??null,quoteAt:typeof liveQuote?.sourceTime==='number'?liveQuote.sourceTime:null,sourceReady:marketOpen&&Boolean(m.sniper.view.priceFresh)&&!providerTransition&&!historicalOnly,m1:m.candles,m5:x?.chartHigherFrames?.m5,flow:asset==='GOLD'?combinedGold:null}):undefined,[showIctH4,x?.chartHigherFrames?.h1,x?.chartHigherFrames?.m5,now,price,liveQuote?.sourceTime,marketOpen,m.sniper.view.priceFresh,providerTransition,historicalOnly,m.candles,asset,combinedGold]);
  const lastGoldLiquidity=useRef<GoldCombinedLiquidity|null>(null);
  useEffect(()=>{
    if(asset!=='GOLD'||!marketOpen){lastGoldLiquidity.current=null;return;}
@@ -1518,7 +1520,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
        title="مد مسار السعر المشروط دون أي شموع مستقبلية">
        {showHistoricalExtension?'أول 12 خطوة':'مد المسار للأهداف'}</button>}
    </div>
-   {showIctH4&&<IctH4Chart hours={x?.chartHigherFrames?.h1} now={now} asset={asset} source={x?.candleSource}/>}
+   {showIctH4&&<IctH4Chart hours={x?.chartHigherFrames?.h1} now={now} asset={asset} source={x?.candleSource} decision={ictDecision}/>}
     {/* Compact signal status is printed INSIDE real M5 SVG, not a giant paragraph. */}
    <div className="sniper-m15-chart-box" id="sniper-performance"
      data-clean={!showExtra}>

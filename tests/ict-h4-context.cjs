@@ -15,3 +15,16 @@ assert.equal(analyzeIctH4(bars.slice(0,12),now).ready,false);
 assert.equal(analyzeIctH4(bars,now+24*H).ready,false);
 assert.equal(s.pivots.every(p=>p.at>=p.time+12*H),true);
 console.log('PASS complete UTC H4/D1 aggregation, gap and duplicate handling, no future or partial candles, no trading authorization');
+
+const {assessIctDecision}=ex;
+const ctx={...s,bias:'SELL',internalBias:'BUY',fib:{low:90,high:110,f618:102.36,f705:104.1,f786:105.72},
+ scenario:{entry:{side:'SELL',frame:'H4',kind:'OB',low:104,high:106,at:now-4*H,touched:false},invalidation:110,targets:[{price:95,label:'SSL'}],conditional:true,confluence:true},demand:[{side:'BUY',frame:'H4',kind:'OB',low:94,high:96,at:now-4*H,touched:false}],supply:[]};
+const args={now:now+5000,price:105,quoteAt:now+4000,sourceReady:true,m1:[],m5:[]};
+assert.equal(assessIctDecision(ctx,args).stage,'AT_ZONE');
+assert.equal(assessIctDecision(ctx,args).position,'PREMIUM');
+assert.equal(assessIctDecision(ctx,{...args,price:95}).stage,'TARGET_APPROACH');
+assert.equal(assessIctDecision(ctx,{...args,price:111}).stage,'INVALIDATED');
+assert.equal(assessIctDecision(ctx,{...args,quoteAt:now-30000}).stage,'NO_CONTEXT');
+assert.equal(assessIctDecision(ctx,args).side,'WAIT');
+assert.equal(assessIctDecision(ctx,args).tradeAuthorized,false);
+console.log('PASS: fusion context distinguishes retrace, zone, target reaction watch and invalidation; no stale or unauthorized entry');

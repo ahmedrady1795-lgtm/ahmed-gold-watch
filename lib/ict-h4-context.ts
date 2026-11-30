@@ -109,5 +109,73 @@ export function analyzeIctH4(raw:unknown,now:number){
  const targets=entry&&price!==null?levels.filter(x=>bias==='SELL'?x.price<Math.min(price,entry.low):x.price>Math.max(price,entry.high))
  .sort((a,b)=>Math.abs(a.price-price)-Math.abs(b.price-price)).filter((x,i,all)=>!i||Math.abs(x.price-all[i-1].price)>atr*.08).slice(0,3):[];
  const scenario=ready&&entry&&invalidation!==null&&targets.length?{entry,invalidation,targets,confluence:fib!==null&&[fib.f618,fib.f705,fib.f786].some(v=>v>=entry.low&&v<=entry.high),conditional:true as const}:null;
- return {ready,reason:!ready?'تاريخ H4 المكتمل غير كافٍ أو قديم':'شموع H4 مكتملة من H1 بتوقيت UTC؛ المناطق استدلال سعري',h4,d1Count:d1.length,price,bias,internalBias,pivots,events:external.events,internalEvents:internal.events.slice(-3),demand,supply,levels,structuralExtremes,fib,scenario,tradeAuthorized:false as const,asOf:last?last.time+4*H:null};
+ return {ready,reason:!ready?'تاريخ H4 المكتمل غير كافٍ أو قديم':'شموع H4 مكتملة من H1 بتوقيت UTC؛ المناطق استدلال سعري',h4,d1Count:d1.length,price,bias,internalBias,pivots,events:external.events,internalEvents:internal.events.slice(-3),demand,supply,levels,structuralExtremes,fib,scenario, dailyBias: d1.length>=5?daily.bias:'WAIT' as Side,tradeAuthorized:false as const,asOf:last?last.time+4*H:null};
+}
+
+export type IctContext=ReturnType<typeof analyzeIctH4>;
+type FlowContext={asOf:number|null;sources:readonly string[];strongSide:Side;state:string;historyReady?:boolean;delta?:number|null;fastBuyPct?:number};
+export type IctDecision={version:'ICT_FUSION_V1';side:Side;stage:'NO_CONTEXT'|'RETRACE'|'AT_ZONE'|'REJECTION'|'TARGET_APPROACH'|'REACTION'|'INVALIDATED';mode:'CONTINUATION'|'CORRECTION'|'NONE';position:'PREMIUM'|'DISCOUNT'|'EQUILIBRIUM'|'OUTSIDE'|'UNKNOWN';equilibrium:number|null;flowAligned:boolean;h4:Side;h1:Side;m5:Side;m1:Side;issuedAt:number;reason:string;tradeAuthorized:false};
+function shortBars(raw:unknown,now:number,ms:number){
+ if(!Array.isArray(raw))return [] as IctBar[];
+ const map=new Map<number,IctBar>(),bad=new Set<number>();
+ for(const b of raw){
+   if(!b||!Number.isSafeInteger(b.time)||b.time<=0||b.time%ms||b.time+ms>now-3000||bad.has(b.time)||
+    ![b.open,b.high,b.low,b.close].every(x=>typeof x==='number'&&Number.isFinite(x)&&x>0)||
+    b.high<Math.max(b.open,b.close)||b.low>Math.min(b.open,b.close))continue;
+   const p=map.get(b.time);
+   if(p&&[p.open,p.high,p.low,p.close].some((x,i)=>x!==[b.open,b.high,b.low,b.close][i])){map.delete(b.time);bad.add(b.time);continue;}
+   map.set(b.time,b);
+ }
+ const rows=[...map.values()].sort((a,b)=>a.time-b.time).slice(-16);
+ if(rows.length<8||now-rows.at(-1)!.time-ms>ms+15000||rows.some((b,i)=>i>0&&b.time-rows[i-1].time!==ms))return [];
+ return rows;
+}
+/** Read-only multi-timeframe challenger. H4 is context, not a blanket
+ * countertrend veto. A single wick, stale flow or late price cannot qualify.
+ * Outputs are frozen in market memory and never authorize execution. */
+export function assessIctDecision(s:IctContext,a:{now:number;price:number|null;quoteAt:number|null;sourceReady:boolean;m1:unknown;m5:unknown;flow?:FlowContext|null}):IctDecision{
+ const {now,price,quoteAt}=a;
+ const base:IctDecision={version:'ICT_FUSION_V1',side:'WAIT',stage:'NO_CONTEXT',mode:'NONE',position:'UNKNOWN',equilibrium:null,flowAligned:false,h4:s.bias,h1:s.internalBias,m5:'WAIT',m1:'WAIT',issuedAt:now,reason:'لا يوجد سياق حديث مؤهل',tradeAuthorized:false};
+ if(!a.sourceReady||!s.ready||s.asOf==null||s.asOf>now||now-s.asOf>8*H||!Number.isFinite(now)||
+   price==null||!Number.isFinite(price)||price<=0||quoteAt==null||!Number.isFinite(quoteAt)||quoteAt>now||now-quoteAt>10000)return base;
+ const eq=s.fib?(s.fib.low+s.fib.high)/2:null;
+ const position:IctDecision['position']=eq===null||!s.fib?'UNKNOWN':price<s.fib.low||price>s.fib.high?'OUTSIDE':Math.abs(price-eq)<(s.fib.high-s.fib.low)*.02?'EQUILIBRIUM':price>eq?'PREMIUM':'DISCOUNT';
+ const m1=shortBars(a.m1,now,60000),m5=shortBars(a.m5,now,300000);
+ const direction=(rows:IctBar[]):Side=>{
+   if(!rows.length)return 'WAIT';
+   const d=rows.at(-1)!.close-rows.at(-4)!.open;
+   const unit=rows.slice(-8).reduce((n,b)=>n+b.high-b.low,0)/8;
+   return d>unit*.6?'BUY':d< -unit*.6?'SELL':'WAIT';
+ };
+ const context={...base,position,equilibrium:eq,m1:direction(m1),m5:direction(m5)};
+ const sc=s.scenario;
+ if(!sc)return {...context,reason:'لا توجد منطقة H4 وأهداف مكتملة'};
+ if(s.bias==='SELL'?price>sc.invalidation:price<sc.invalidation)return {...context,stage:'INVALIDATED',reason:'السعر تجاوز حد الإلغاء؛ يلزم إعادة تقييم إغلاق H4'};
+ const flow=a.flow;
+ const aligned=(side:Side)=>!!flow&&side!=='WAIT'&&flow.asOf!=null&&flow.asOf<=now&&now-flow.asOf<=10000&&
+   new Set(flow.sources).size>=2&&flow.state!=='CONFLICT'&&flow.historyReady===true&&flow.strongSide===side&&
+   typeof flow.delta==='number'&&Number.isFinite(flow.delta)&&typeof flow.fastBuyPct==='number'&&Number.isFinite(flow.fastBuyPct)&&
+   (side==='BUY'?flow.delta>=25&&flow.fastBuyPct>=62.5:flow.delta<=-25&&flow.fastBuyPct<=37.5);
+ const near=(z:{low:number;high:number})=>price>=z.low&&price<=z.high;
+ // Last closed M1 rejection and displacement, after the zone was formed;
+ // the current quote must follow that close and still be close to it.
+ const rejected=(z:{low:number;high:number;at:number},side:Side)=>{
+   if(m1.length<8)return false;
+   const b=m1.at(-1)!,prior=m1.slice(-7,-1);
+   const unit=prior.reduce((n,p)=>n+p.high-p.low,0)/prior.length;
+   if(!(unit>0)||b.time<z.at||quoteAt<b.time+60000||b.low>z.high||b.high<z.low)return false;
+   if(side==='BUY')return b.close>b.open+unit*.35&&b.close>z.high&&b.close>Math.max(...prior.slice(-2).map(p=>p.high))&&price>=z.low&&price>=b.close-unit*.25&&price<=b.close+unit*.5;
+   if(side==='SELL')return b.close<b.open-unit*.35&&b.close<z.low&&b.close<Math.min(...prior.slice(-2).map(p=>p.low))&&price<=z.high&&price<=b.close+unit*.25&&price>=b.close-unit*.5;
+   return false;
+ };
+ if(rejected(sc.entry,s.bias)&&context.m1===s.bias&&context.m5===s.bias&&aligned(s.bias))
+   return {...context,side:s.bias,stage:'REJECTION',mode:'CONTINUATION',flowAligned:true,reason:'رفض منطقة H4 + اندفاع M1 + توافق M5 وضغط بديل مستمر'};
+ const opposite=s.bias==='SELL'?'BUY':'SELL';
+ const oppositeZones=opposite==='BUY'?s.demand:s.supply;
+ const reaction=oppositeZones.find(z=>z.frame!=='H1'&&rejected(z,opposite));
+ if(reaction&&context.m1===opposite&&context.m5===opposite&&aligned(opposite))
+   return {...context,side:opposite,stage:'REACTION',mode:'CORRECTION',flowAligned:true,reason:'رفض منطقة مقابلة مع اندفاع داخلي وتدفق بديل؛ تصحيح محتمل لا انقلاب H4'};
+ if(near(sc.entry))return {...context,stage:'AT_ZONE',reason:'وصل منطقة H4؛ لا تأكيد رفض بعد'};
+ if(oppositeZones.some(near))return {...context,stage:'TARGET_APPROACH',reason:'منطقة مقابلة؛ مراقبة ارتداد محتمل دون افتراضه'};
+ return {...context,stage:'RETRACE',reason:'مسار نحو منطقة مرجعية؛ لا إشارة قبل تحقق الشروط'};
 }

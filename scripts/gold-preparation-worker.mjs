@@ -161,7 +161,7 @@ async function observe(){
   // Independent observations include candles with no directional alert.
   // Record one sample per M5 before its open, then settle only closed M1.
   const memoryNext=settleMarketMemory(memory,now,feedFresh?source:'',feedFresh?m1:[]);
-  const snapshot=feedFresh&&session?captureMarketMemory(now,source,m1,q,flow):null;
+  const snapshot=feedFresh&&session?captureMarketMemory(now,source,m1,q,flow,g?.chartHigherFrames):null;
   if(snapshot&&!memoryNext.some(e=>e.target===snapshot.target&&e.source===snapshot.source)){
     memoryNext.push(snapshot);
     console.info('[GOLD-MARKET-MEMORY] OBSERVED',JSON.stringify(snapshot));

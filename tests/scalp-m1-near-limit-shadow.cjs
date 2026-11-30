@@ -183,7 +183,7 @@ assert.equal(next.history[0].nearLimitShadow.filledAt,minute+1200);
 const engine=fs.readFileSync('lib/scalp-every-candle.ts','utf8');
 assert.match(engine,/advanceNearM1Shadow\(t\.nearLimitShadow/);
 assert.match(engine,/nearLimitShadow:newNearM1Shadow\(proposed,signal\.issuedAt\)/);
-assert.match(engine,/const proposed=online\.side/);
+assert.match(engine,/const proposed=pairedSelector\?\.side\?\?online\.side/);
 assert.match(engine,/nearLimitShadow=auditNearM1Shadow\(hist,EVERY_M1_EDGE_V6\)/);
 assert.doesNotMatch(engine,/const proposed=near/);
 const page=fs.readFileSync('app/scalp/page.tsx','utf8');

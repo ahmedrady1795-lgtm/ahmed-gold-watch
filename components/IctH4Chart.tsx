@@ -1,8 +1,8 @@
 'use client';
 import {useMemo} from 'react';
-import {analyzeIctH4} from '../lib/ict-h4-context';
+import {analyzeIctH4,type IctDecision} from '../lib/ict-h4-context';
 const fmt=(v:number)=>v.toFixed(2);
-export default function IctH4Chart({hours,now,asset,source}:{hours:unknown;now:number;asset:'GOLD'|'BTC';source?:string}){
+export default function IctH4Chart({hours,now,asset,source,decision}:{hours:unknown;now:number;asset:'GOLD'|'BTC';source?:string;decision?:IctDecision}){
  const s=useMemo(()=>analyzeIctH4(hours,now),[hours,now]);
  const side=(v:string)=>v==='BUY'?'صاعد':v==='SELL'?'هابط':'غير محسوم';
  const color=(v:string)=>v==='BUY'?'#38c8b4':v==='SELL'?'#f16676':'#a3aeb9';
@@ -10,7 +10,7 @@ export default function IctH4Chart({hours,now,asset,source}:{hours:unknown;now:n
  const rows=s.h4.slice(-32),sc=s.scenario,W=640,H=500,L=18,R=508,T=30,B=454,split=350;
  const zones=[...s.supply,...s.demand].filter(z=>z.frame!=='H1'||sc?.entry===z).slice(0,6);
  const visibleLevels=[...s.levels.filter(l=>l.label.includes('EQ')||l.label.includes('PW')).slice(-3),...s.structuralExtremes];
- const values=[...rows.flatMap(b=>[b.low,b.high]),...zones.flatMap(z=>[z.low,z.high]),...visibleLevels.map(l=>l.price),...(sc?[sc.invalidation,...sc.targets.map(t=>t.price)]:[])];
+ const values=[...rows.flatMap(b=>[b.low,b.high]),...zones.flatMap(z=>[z.low,z.high]),...visibleLevels.map(l=>l.price),...(s.fib?[s.fib.low,s.fib.high]:[]),...(sc?[sc.invalidation,...sc.targets.map(t=>t.price)]:[])];
  const low=Math.min(...values),high=Math.max(...values),pad=Math.max((high-low)*.07,.01);
  const py=(v:number)=>T+(high+pad-v)/(high-low+2*pad)*(B-T);
  const px=(i:number)=>L+(i+.5)*(split-L)/rows.length;
@@ -29,12 +29,14 @@ export default function IctH4Chart({hours,now,asset,source}:{hours:unknown;now:n
    {s.pivots.filter(p=>xAt(p.time)!==null).slice(-10).map(p=><g key={p.kind+p.time}><circle cx={xAt(p.time)!} cy={py(p.price)} r="2.4" fill="#fff"/><text x={xAt(p.time)!} y={py(p.price)+(p.kind==='HIGH'?-6:12)} fill="#fff" textAnchor="middle" fontSize="9">{p.label}</text><title>Confirmed {new Date(p.at).toISOString()}</title></g>)}
    {s.events.filter(e=>xAt(e.time)!==null).slice(-5).map(e=><g key={e.kind+e.time+e.side}><line x1={Math.max(L,xAt(e.time)!-35)} x2={xAt(e.time)!+5} y1={py(e.level)} y2={py(e.level)} stroke={color(e.side)}/><text x={xAt(e.time)!} y={py(e.level)-4} fontSize="9" fill={color(e.side)}>{e.kind}</text></g>)}
    {visibleLevels.map(l=>line(l.price,l.label,'#67bcb4','3 4'))}
+   {s.fib&&line((s.fib.low+s.fib.high)/2,'EQ 50%','#c5a85e','4 4')}
    {sc&&<>{line(sc.invalidation,'INVALID',color(s.bias),'6 4')}{sc.targets.map((l,i)=>line(l.price,'TP'+(i+1),color(s.bias),'3 5'))}
     <polyline points={[[lastX,py(s.price!)],...leg.map((p,i)=>[split+35+i*48,py(p)])].map(a=>a.join(',')).join(' ')} fill="none" stroke={color(s.bias)} strokeWidth="2" strokeDasharray="7 5"/>
     {leg.map((p,i)=><circle key={i} cx={split+35+i*48} cy={py(p)} r="3" fill={color(s.bias)}/>)}</>}
    <text x={L} y={H-14} fill="#8a9caa" fontSize="10">SOLID: observed · DASHED: conditional</text>
   </svg>
   {sc?<div><b style={{color:color(s.bias)}}>{s.bias==='SELL'?'منطقة بيع مشروطة':'منطقة شراء مشروطة'} {fmt(sc.entry.low)} – {fmt(sc.entry.high)}</b><div>إلغاء السيناريو بإغلاق H4 خلف {fmt(sc.invalidation)} · الأهداف الهيكلية {sc.targets.map(t=>fmt(t.price)).join(' / ')}</div><small>الشرط: وصول ثم رفض المنطقة وتأكيد كسر داخلي موافق. المسار ليس توقعًا مؤكدًا.</small></div>:<small>لا توجد منطقة وأهداف مكتملة لتكوين مسار مشروط حاليًا.</small>}
+  {decision&&<div style={{fontSize:12,borderTop:'1px solid #37515e',paddingTop:6}}><b>القرار البحثي الموحد: {side(decision.side)}</b> · {decision.reason}<div>H4 {side(decision.h4)} / H1 {side(decision.h1)} / M5 {side(decision.m5)} / M1 {side(decision.m1)} · {decision.position}</div><small>رصد فقط، لا أمر تداول</small></div>}
   {s.internalEvents.length>0&&<small style={{display:'block'}}>آخر هيكل داخلي H1: {s.internalEvents.at(-1)!.kind} · {side(s.internalEvents.at(-1)!.side)} · {fmt(s.internalEvents.at(-1)!.level)}</small>}
   {s.fib&&<div style={{fontSize:12}}>Fib 0.618: {fmt(s.fib.f618)} · 0.705: {fmt(s.fib.f705)} · 0.786: {fmt(s.fib.f786)} {sc?.confluence?'· توافق مع المنطقة':''}</div>}
   <small>مناطق OB وFVG وسيولة القمم والقيعان تقديرات سعرية، وليست دفتر أوامر. D1 كامل: {s.d1Count}. Strong/Weak ترجيح هيكلي فقط. لا تصريح تداول.</small>
