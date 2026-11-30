@@ -28,3 +28,22 @@ assert.equal(assessIctDecision(ctx,{...args,quoteAt:now-30000}).stage,'NO_CONTEX
 assert.equal(assessIctDecision(ctx,args).side,'WAIT');
 assert.equal(assessIctDecision(ctx,args).tradeAuthorized,false);
 console.log('PASS: fusion context distinguishes retrace, zone, target reaction watch and invalidation; no stale or unauthorized entry');
+
+const m1=Array.from({length:8},(_,i)=>({time:now-(8-i)*60000,open:105.2,close:105.1,high:105.4,low:104.8}));
+m1[7]={...m1[7],open:105.2,high:105.4,low:103.4,close:103.5};
+const m5=Array.from({length:8},(_,i)=>({time:now-(8-i)*300000,open:107-i*.45,close:106.7-i*.45,high:107.1-i*.45,low:106.6-i*.45}));
+const pressure={asOf:now+3000,sources:['venueA','venueB'],strongSide:'SELL',state:'SELL',historyReady:true,delta:-50,fastBuyPct:20};
+const sale={...args,price:103.5,m1,m5,flow:pressure};
+assert.equal(assessIctDecision(ctx,sale).side,'SELL');
+assert.equal(assessIctDecision(ctx,sale).stage,'REJECTION');
+assert.equal(assessIctDecision(ctx,{...sale,flow:{...pressure,historyReady:false}}).side,'WAIT');
+assert.equal(assessIctDecision(ctx,{...sale,flow:{...pressure,state:'CONFLICT'}}).side,'WAIT');
+assert.equal(assessIctDecision(ctx,{...sale,quoteAt:now-1}).side,'WAIT');
+assert.equal(assessIctDecision(ctx,{...sale,m1:m1.filter((_,i)=>i!==3)}).side,'WAIT');
+const mirror=b=>({...b,open:200-b.open,close:200-b.close,high:200-b.low,low:200-b.high});
+const correction={...args,price:96.5,m1:m1.map(mirror),m5:m5.map(mirror),flow:{...pressure,strongSide:'BUY',state:'BUY',delta:50,fastBuyPct:80}};
+assert.equal(assessIctDecision(ctx,correction).side,'BUY');
+assert.equal(assessIctDecision(ctx,correction).mode,'CORRECTION');
+assert.equal(assessIctDecision(ctx,correction).h4,'SELL');
+assert.equal(assessIctDecision(ctx,correction).tradeAuthorized,false);
+console.log('PASS: aligned rejection, countertrend correction, stale quote, missing bars and flow conflict');
