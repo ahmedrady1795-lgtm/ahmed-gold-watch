@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import {publishViewerLease,sidecarWorkAllowed,RENDER_VIEWER_LEASE_PATH}
+import {publishViewerLease,sidecarWorkAllowed,goldObserverWorkWindow,RENDER_VIEWER_LEASE_PATH}
  from '../lib/render-free-viewer-lease.ts';
 
 const previousService=process.env.RENDER_SERVICE_NAME;
@@ -34,8 +34,20 @@ try{
  const coinbase=await fs.readFile('scripts/radar-shadow-worker.mjs','utf8');
  const startup=await fs.readFile('scripts/start-with-audit-archive.mjs','utf8');
  const endpoint=await fs.readFile('app/api/ai-snapshot/route.ts','utf8');
- assert.match(worker,/if\(!\(await sidecarWorkAllowed\(\)\)\)return;/,
-  'pre-break worker must skip every idle quote + historical refresh');
+ // The gold observer has an intentional, strictly bounded pre-open and
+ // settlement exception, not unlimited background market refreshes.
+ assert.deepEqual(goldObserverWorkWindow(t+209999,true,false),{openingWork:false,settlementWork:false});
+ assert.deepEqual(goldObserverWorkWindow(t+210000,true,false),{openingWork:true,settlementWork:false});
+ assert.deepEqual(goldObserverWorkWindow(t+299999,true,false),{openingWork:true,settlementWork:false});
+ assert.deepEqual(goldObserverWorkWindow(t+210000,false,false),{openingWork:false,settlementWork:false});
+ assert.deepEqual(goldObserverWorkWindow(t+300000,false,true),{openingWork:false,settlementWork:true});
+ assert.deepEqual(goldObserverWorkWindow(t+344999,true,true),{openingWork:false,settlementWork:true});
+ assert.deepEqual(goldObserverWorkWindow(t+345000,true,true),{openingWork:false,settlementWork:false});
+ assert.deepEqual(goldObserverWorkWindow(t+300000,true,false),{openingWork:false,settlementWork:false});
+ assert.deepEqual(goldObserverWorkWindow(NaN,true,true),{openingWork:false,settlementWork:false});
+ assert.match(worker,/goldObserverWorkWindow\(started,goldMarketSession\(started\)\.open,due\)/);
+ assert.match(worker,/if\(!\(await sidecarWorkAllowed\(started\)\)&&!openingWork&&!settlementWork\)\{\s*previousQuotes=\[\];\s*return;/,
+  'idle observer must skip all quote and history refreshes outside bounded windows');
  assert.match(radar,/if\(!\(await sidecarWorkAllowed\(now\)\)\)return;/,
   'M1 radar must skip idle chart and disk observations');
  assert.match(coinbase,/const allowed=await sidecarWorkAllowed\(\)/,

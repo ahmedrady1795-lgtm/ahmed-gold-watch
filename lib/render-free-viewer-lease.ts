@@ -32,3 +32,13 @@ export async function sidecarWorkAllowed(now=Date.now()):Promise<boolean>{
     return Number.isSafeInteger(at)&&at>0&&at<=now&&now-at<=VIEWER_IDLE_MS;
   }catch{return false;}
 }
+
+/** Read-only gold forward observation is allowed in a bounded M5 window
+ * while the host is running, even without a dashboard viewer. This does
+ * not authorize heavy AI work or keep the free host awake externally. */
+export function goldObserverWorkWindow(now:number,marketOpen:boolean,settlementDue:boolean){
+ if(!Number.isSafeInteger(now)||now<=0)return {openingWork:false,settlementWork:false};
+ const elapsed=now%300000;
+ return {openingWork:marketOpen&&elapsed>=210000,
+   settlementWork:settlementDue&&elapsed<45000};
+}

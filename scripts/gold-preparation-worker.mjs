@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import {nextGoldOpeningCall,validOpeningCall,goldOpeningRegime} from '../lib/gold-opening-call.ts';
 import {captureMarketMemory,settleMarketMemory,mergeMarketMemory} from '../lib/gold-market-memory.ts';
 import {localCandleMl} from '../lib/local-candle-ml.ts';
-import {sidecarWorkAllowed} from '../lib/render-free-viewer-lease.ts';
+import {sidecarWorkAllowed,goldObserverWorkWindow} from '../lib/render-free-viewer-lease.ts';
 import {goldMarketSession} from '../lib/gold-market-session.ts';
 import {trustedSpotGoldSource} from '../lib/gold-liquidity-radar.ts';
 import {emptyGoldLeadLedger,safeGoldLeadLedger,mergeGoldLeadLedger,
@@ -111,10 +111,9 @@ async function observe(){
   // Keep the heavy AI viewer budget unchanged. This small read-only worker
   // also runs a bounded pre-open window with no viewer, while the host is up.
   // Prewarm one minute ahead; allow settlement shortly after a boundary.
-  const started=Date.now(),elapsed=started%300000;
+  const started=Date.now();
   const due=[...openingAudit,...withheldAudit].some(e=>e.outcome==='PENDING'&&started>=e.call.target+303000)||memory.some(e=>e.outcome==='PENDING'&&started>=e.target+303000);
-  const openingWork=goldMarketSession(started).open&&elapsed>=210000;
-  const settlementWork=due&&elapsed<45000;
+  const {openingWork,settlementWork}=goldObserverWorkWindow(started,goldMarketSession(started).open,due);
   if(!(await sidecarWorkAllowed(started))&&!openingWork&&!settlementWork){
    previousQuotes=[];
    return;
