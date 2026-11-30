@@ -9,7 +9,7 @@ export default function IctH4Chart({hours,now,asset,source}:{hours:unknown;now:n
  if(!s.ready)return <section dir="rtl" style={{padding:12}}><b>H4 · ICT / SMC</b><p>{s.reason} · {s.h4.length} شمعة كاملة</p></section>;
  const rows=s.h4.slice(-32),sc=s.scenario,W=640,H=500,L=18,R=508,T=30,B=454,split=350;
  const zones=[...s.supply,...s.demand].filter(z=>z.frame!=='H1'||sc?.entry===z).slice(0,6);
- const visibleLevels=s.levels.filter(l=>l.label.includes('EQ')||l.label.includes('PW')).slice(-5);
+ const visibleLevels=[...s.levels.filter(l=>l.label.includes('EQ')||l.label.includes('PW')).slice(-3),...s.structuralExtremes];
  const values=[...rows.flatMap(b=>[b.low,b.high]),...zones.flatMap(z=>[z.low,z.high]),...visibleLevels.map(l=>l.price),...(sc?[sc.invalidation,...sc.targets.map(t=>t.price)]:[])];
  const low=Math.min(...values),high=Math.max(...values),pad=Math.max((high-low)*.07,.01);
  const py=(v:number)=>T+(high+pad-v)/(high-low+2*pad)*(B-T);
@@ -35,7 +35,8 @@ export default function IctH4Chart({hours,now,asset,source}:{hours:unknown;now:n
    <text x={L} y={H-14} fill="#8a9caa" fontSize="10">SOLID: observed · DASHED: conditional</text>
   </svg>
   {sc?<div><b style={{color:color(s.bias)}}>{s.bias==='SELL'?'منطقة بيع مشروطة':'منطقة شراء مشروطة'} {fmt(sc.entry.low)} – {fmt(sc.entry.high)}</b><div>إلغاء السيناريو بإغلاق H4 خلف {fmt(sc.invalidation)} · الأهداف الهيكلية {sc.targets.map(t=>fmt(t.price)).join(' / ')}</div><small>الشرط: وصول ثم رفض المنطقة وتأكيد كسر داخلي موافق. المسار ليس توقعًا مؤكدًا.</small></div>:<small>لا توجد منطقة وأهداف مكتملة لتكوين مسار مشروط حاليًا.</small>}
+  {s.internalEvents.length>0&&<small style={{display:'block'}}>آخر هيكل داخلي H1: {s.internalEvents.at(-1)!.kind} · {side(s.internalEvents.at(-1)!.side)} · {fmt(s.internalEvents.at(-1)!.level)}</small>}
   {s.fib&&<div style={{fontSize:12}}>Fib 0.618: {fmt(s.fib.f618)} · 0.705: {fmt(s.fib.f705)} · 0.786: {fmt(s.fib.f786)} {sc?.confluence?'· توافق مع المنطقة':''}</div>}
-  <small>مناطق OB وFVG وسيولة القمم والقيعان تقديرات سعرية، وليست دفتر أوامر. D1 كامل: {s.d1Count}. لا تصريح تداول.</small>
+  <small>مناطق OB وFVG وسيولة القمم والقيعان تقديرات سعرية، وليست دفتر أوامر. D1 كامل: {s.d1Count}. Strong/Weak ترجيح هيكلي فقط. لا تصريح تداول.</small>
  </section>;
 }

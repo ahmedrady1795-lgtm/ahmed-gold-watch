@@ -7,7 +7,7 @@ const h=closedIctHours(bars,now),h4=aggregateIctHours(h,4,now);
 assert.equal(h4.length,36);assert.equal(h4[0].open,bars[0].open);assert.equal(h4[0].close,bars[3].close);
 assert.equal(aggregateIctHours(h,24,now).length,6);
 assert.equal(aggregateIctHours(h.filter((_,i)=>i!==2),4,now).length,35);
-assert.equal(aggregateIctHours(closedIctHours([...bars,{...bars[2],close:101}],now),4,now).length,35);
+assert.equal(aggregateIctHours(closedIctHours([...bars,{...bars[2],close:100.3}],now),4,now).length,35);
 assert.equal(aggregateIctHours(closedIctHours(bars,now-1),4,now-1).length,35);
 const s=analyzeIctH4(bars,now);assert.equal(s.ready,true);assert.equal(s.tradeAuthorized,false);
 assert.equal(JSON.stringify(analyzeIctH4([...bars,{...bars[0],time:now}],now)),JSON.stringify(s));

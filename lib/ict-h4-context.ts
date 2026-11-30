@@ -83,11 +83,14 @@ export function analyzeIctH4(raw:unknown,now:number){
  const recent=h4.slice(-14),ranges=recent.map(b=>b.high-b.low).sort((a,b)=>a-b),atr=ranges[Math.floor(ranges.length/2)]||0;
  const equal=(ps:Pivot[],label:string):Level[]=>ps.slice(1).flatMap((p,i)=>Math.abs(p.price-ps[i].price)<=atr*.12?[{price:(p.price+ps[i].price)/2,label}]:[]);
  const levels:Level[]=[...hi.map(p=>({price:p.price,label:'BSL'})),...lo.map(p=>({price:p.price,label:'SSL'})),...equal(hi,'EQH / BSL'),...equal(lo,'EQL / SSL')];
- // Previous UTC week extremes only if at least four full D1 bars are actually present.
+ // Previous UTC week extremes require all seven complete UTC days; do not
+ // present a partial week as PWH/PWL. Session-aware gold weeks need a separate feed.
  const day=new Date(now).getUTCDay(),week=Math.floor(now/(24*H))*24*H-((day+6)%7)*24*H;
  const priorWeek=d1.filter(b=>b.time>=week-7*24*H&&b.time<week);
- if(priorWeek.length>=4){levels.push({price:Math.max(...priorWeek.map(b=>b.high)),label:'PWH / BSL'},{price:Math.min(...priorWeek.map(b=>b.low)),label:'PWL / SSL'});}
+ if(priorWeek.length===7){levels.push({price:Math.max(...priorWeek.map(b=>b.high)),label:'PWH / BSL'},{price:Math.min(...priorWeek.map(b=>b.low)),label:'PWL / SSL'});}
  const bias=ready?external.bias:'WAIT',internalBias=ready?internal.bias:'WAIT';
+ const lastHigh=hi.at(-1),lastLow=lo.at(-1);
+ const structuralExtremes=bias==='SELL'&&lastHigh&&lastLow?[{price:lastHigh.price,label:'Strong H?'},{price:lastLow.price,label:'Weak L?'}]:bias==='BUY'&&lastHigh&&lastLow?[{price:lastLow.price,label:'Strong L?'},{price:lastHigh.price,label:'Weak H?'}]:[];
  // Last confirmed impulse, correctly oriented for retracement of that leg.
  let fib:null|{low:number;high:number;f618:number;f705:number;f786:number}=null;
  const end=bias==='SELL'?lo.at(-1):bias==='BUY'?hi.at(-1):undefined;
@@ -106,5 +109,5 @@ export function analyzeIctH4(raw:unknown,now:number){
  const targets=entry&&price!==null?levels.filter(x=>bias==='SELL'?x.price<Math.min(price,entry.low):x.price>Math.max(price,entry.high))
  .sort((a,b)=>Math.abs(a.price-price)-Math.abs(b.price-price)).filter((x,i,all)=>!i||Math.abs(x.price-all[i-1].price)>atr*.08).slice(0,3):[];
  const scenario=ready&&entry&&invalidation!==null&&targets.length?{entry,invalidation,targets,confluence:fib!==null&&[fib.f618,fib.f705,fib.f786].some(v=>v>=entry.low&&v<=entry.high),conditional:true as const}:null;
- return {ready,reason:!ready?'تاريخ H4 المكتمل غير كافٍ أو قديم':'شموع H4 مكتملة من H1 بتوقيت UTC؛ المناطق استدلال سعري',h4,d1Count:d1.length,price,bias,internalBias,pivots,events:external.events,internalEvents:internal.events.slice(-3),demand,supply,levels,fib,scenario,tradeAuthorized:false as const,asOf:last?last.time+4*H:null};
+ return {ready,reason:!ready?'تاريخ H4 المكتمل غير كافٍ أو قديم':'شموع H4 مكتملة من H1 بتوقيت UTC؛ المناطق استدلال سعري',h4,d1Count:d1.length,price,bias,internalBias,pivots,events:external.events,internalEvents:internal.events.slice(-3),demand,supply,levels,structuralExtremes,fib,scenario,tradeAuthorized:false as const,asOf:last?last.time+4*H:null};
 }
