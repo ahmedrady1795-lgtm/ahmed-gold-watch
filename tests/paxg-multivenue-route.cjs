@@ -27,8 +27,19 @@ function load(file){if(modules[file])return modules[file];const ex={};modules[fi
  assert.equal(first.venueSamples[0].executionHistory.count,6);
  now+=1000;await GET();assert.equal(calls.length,4,'cache shared across viewers');
  now+=5000;failBinance=true;
- const second=await (await GET()).json();assert.equal(second.venueSamples.length,1);assert.match(second.source,/Kraken/);
+ // Independent refresh slots retain the last genuine sample until its
+ // original timestamp expires; a failed HTTP refresh cannot renew that sample.
+ await GET();await new Promise(resolve=>setImmediate(resolve));
+ const second=await (await GET()).json();
+ assert.equal(second.venueSamples.length,2);
+ const retained=second.venueSamples.find(v=>v.source.startsWith('Binance'));
+ assert.equal(retained.tradeAt,first.venueSamples[0].tradeAt);
+ assert.equal(retained.observedAt,first.venueSamples[0].observedAt);
  assert.equal(calls.length,8);
- now+=6000;await GET();assert.equal(calls.length,10,'Binance retry-after does not stop Kraken');
+ now+=6000;await GET();await new Promise(resolve=>setImmediate(resolve));
+ const third=await (await GET()).json();
+ assert.equal(third.venueSamples.length,1,'expired Binance sample cannot remain live');
+ assert.match(third.source,/Kraken/);
+ assert.equal(calls.length,10,'Binance retry-after does not stop Kraken');
  console.log('PASS real route: dual venues, concurrent cache, separate deltas and independent cooldown');
 })().catch(e=>{console.error(e);process.exitCode=1;});
