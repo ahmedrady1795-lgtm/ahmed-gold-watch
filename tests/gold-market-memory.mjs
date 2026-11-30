@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {captureMarketMemory,settleMarketMemory,mergeMarketMemory,marketMemoryReport,compressionShadowReport,prewaveReport} from '../lib/gold-market-memory.ts';
+import {captureMarketMemory,settleMarketMemory,mergeMarketMemory,marketMemoryReport,compressionShadowReport,prewaveReport,prewaveObservedQuotes} from '../lib/gold-market-memory.ts';
 const target=Date.parse('2026-11-26T19:35:00Z'),now=target-20000;
 const source='Biquote · MT5 XAUUSD candles';
 const bars=Array.from({length:16},(_,i)=>{const p=3500+i*.1;return {time:target-(17-i)*60000,open:p,close:p+.05,high:p+.1,low:p-.1};});
@@ -51,3 +51,13 @@ assert.equal(cohort.observed,1);assert.equal(cohort.missed,1);
 assert.equal(prewaveReport([missed],target).groups[0].settled,0);
 assert.deepEqual(mergeMarketMemory(target+303000,[recorded],[{...missed,prewave:{...recorded.prewave,side:'BUY'}}])[0].prewave,recorded.prewave);
 console.log('PASS prewave immutable memory, missed moves and no future outcomes');
+
+const oldTick={...q,price:3501.4,sourceTime:now-13000,fetchedAt:now-12000};
+const middleTick={...q,price:3501.5,sourceTime:now-7000,fetchedAt:now-6000};
+assert.deepEqual(prewaveObservedQuotes([oldTick,middleTick],q,now).map(v=>v.at),
+ [oldTick.sourceTime,middleTick.sourceTime,q.sourceTime],
+ 'a genuine prior tick received fresh 12s earlier is not a stale current quote');
+assert.equal(Number.isNaN(prewaveObservedQuotes([{...oldTick,source:'other'},middleTick],q,now)[0].at),true);
+assert.equal(Number.isNaN(prewaveObservedQuotes([{...oldTick,sourceTime:now-22000},middleTick],q,now)[0].at),true);
+assert.equal(Number.isNaN(prewaveObservedQuotes([{...oldTick,sourceTime:oldTick.fetchedAt+1},middleTick],q,now)[0].at),true);
+console.log('PASS prospective quote sequence retains original observation times and rejects stale/foreign/future-at-receipt quotes');

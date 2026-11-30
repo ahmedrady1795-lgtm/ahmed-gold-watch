@@ -37,6 +37,18 @@ export function marketSessionBucket(at:number){
  const h=new Date(at).getUTCHours();
  return h<7?'ASIA_UTC':h<13?'EUROPE_UTC':h<17?'OVERLAP_UTC':h<22?'US_UTC':'LATE_UTC';
 }
+/** Historical ticks must have been fresh at receipt, not at the final
+ * decision time. The prewave engine separately limits the sequence to 20s,
+ * requires the current tick to be fresh, and rejects duplicate timestamps. */
+export function prewaveObservedQuotes(previous:readonly any[],quote:any,now:number){
+ return [...previous.slice(-2),quote].map((q,i,rows)=>{
+   const received=Number(q?.fetchedAt);
+   const v=q?.source===quote?.source&&q?.ok===true&&Number.isFinite(received)&&received<=now&&
+     now-received<=20000?acceptGoldPulse(q,i===rows.length-1?now:received):null;
+   return v&&v.sourceTime<=received&&now-v.sourceTime<=20000?
+     {at:v.sourceTime,price:v.price}:{at:NaN,price:NaN};
+ });
+}
 export function captureMarketMemory(now:number,source:string,raw:unknown,quote:any,flow:GoldCombinedLiquidity,frames?:{h1?:unknown;m5?:unknown},pre?:{quotes:readonly any[];priorFlow?:PrewaveFlow|null;news?:any}):MarketMemoryRow|null{
  const target=(Math.floor(now/300000)+1)*300000;
  if(target-now>30000||target-now<1000||!goldQuoteMatchesCandles(quote?.source,source))return null;
@@ -64,10 +76,7 @@ export function captureMarketMemory(now:number,source:string,raw:unknown,quote:a
    else if(r.baseline!=='WAIT')compressionShadow={version:'COMPRESSION_CHALLENGER_V1',side:r.baseline==='BUY'?'SELL':'BUY',basis:'INVERSE_BODY',issuedAt:now};
  }
  const ictShadow=frames?.h1?assessIctDecision(analyzeIctH4(frames.h1,now),{now,price:tick.price,quoteAt:tick.sourceTime,sourceReady:true,m1:raw,m5:frames.m5,flow}):undefined;
- const quotes=pre?[...pre.quotes.slice(-2),quote].map(q=>{
-   const v=q?.source===quote.source&&q?.ok===true&&q.fetchedAt<=now?acceptGoldPulse(q,now):null;
-   return v?{at:v.sourceTime,price:v.price}:{at:NaN,price:NaN};
- }):[];
+ const quotes=pre?prewaveObservedQuotes(pre.quotes,quote,now):[];
  const prewave=pre?assessPrewave({now,price:tick.price,quoteAt:tick.sourceTime,sourceReady:true,m1:raw,quotes,flow,priorFlow:pre.priorFlow,news:pre.news}):undefined;
  return {target,observedAt:now,source,quoteAt:tick.sourceTime,mid:tick.price,
    ...(prewave?{prewave}:{}),
