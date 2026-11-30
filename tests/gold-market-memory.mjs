@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {captureMarketMemory,settleMarketMemory,mergeMarketMemory,marketMemoryReport} from '../lib/gold-market-memory.ts';
+import {captureMarketMemory,settleMarketMemory,mergeMarketMemory,marketMemoryReport,compressionShadowReport} from '../lib/gold-market-memory.ts';
 const target=Date.parse('2026-11-26T19:35:00Z'),now=target-20000;
 const source='Biquote · MT5 XAUUSD candles';
 const bars=Array.from({length:16},(_,i)=>{const p=3500+i*.1;return {time:target-(17-i)*60000,open:p,close:p+.05,high:p+.1,low:p-.1};});
@@ -23,3 +23,21 @@ assert.deepEqual(mergeMarketMemory(target+303000,[snap],[settled]),[settled]);
 assert.deepEqual(mergeMarketMemory(target+303000,[snap],[{...settled,mid:1}]),[snap]);
 assert.equal(marketMemoryReport([settled]).settled,1);
 console.log('PASS: market memory captures no-signal windows, past-only data, source integrity, ambiguous excursions and immutable checkpoint');
+
+// Compression challenger is frozen before the target and evaluated on the
+// same observations as the simple last-closed body baseline.
+const compressed=bars.map((b,i)=>({...b,open:3500,close:3500+(i===15?.01:0),high:3500.1,low:3499.9}));
+const inverse=captureMarketMemory(now,source,compressed,q,flow);
+assert.equal(inverse.regime,'COMPRESSION');
+assert.equal(inverse.compressionShadow?.basis,'INVERSE_BODY');
+assert.equal(inverse.compressionShadow?.side,'SELL');
+const persistent=captureMarketMemory(now,source,compressed,q,{...flow,historyReady:true,state:'BUY'});
+assert.equal(persistent.compressionShadow?.basis,'PERSISTENT_PROXY');
+assert.equal(persistent.compressionShadow?.side,'BUY');
+assert.equal(captureMarketMemory(now,source,compressed,q,{...flow,historyReady:true,state:'CONFLICT'}).compressionShadow?.basis,'INVERSE_BODY');
+const judged=settleMarketMemory([inverse],target+303000,source,future)[0];
+assert.deepEqual(judged.compressionShadow,inverse.compressionShadow);
+const result=compressionShadowReport([judged,judged]).groups.find(g=>g.basis==='INVERSE_BODY');
+assert.equal(result.graded,1);assert.equal(result.hits,0);assert.equal(result.baselineHits,1);
+assert.equal(compressionShadowReport([{...judged,compressionShadow:{...judged.compressionShadow,issuedAt:target}}]).groups[1].issued,0);
+console.log('PASS compression challenger freezes pre-open, separates proxy and inverse-body, compares paired outcomes');

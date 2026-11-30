@@ -74,7 +74,7 @@ const engine=fs.readFileSync('lib/scalp-every-candle.ts','utf8');
 assert.match(engine,/chooseM1ShadowExpert\(signal,history,chartSource\)/);
 assert.match(engine,/shadowSide:shadow\.side,shadowModel:shadow\.model/);
 assert.match(engine,/shadowExpert=auditM1ShadowExpert\(hist\)/);
-assert.match(engine,/const proposed=online\.side/);
+assert.match(engine,/const proposed=pairedSelector\?\.side\?\?online\.side/);
 assert.doesNotMatch(engine,/const proposed=shadow\.side/,
  'shadow challenger cannot override paper Limit direction');
 const page=fs.readFileSync('app/scalp/page.tsx','utf8');

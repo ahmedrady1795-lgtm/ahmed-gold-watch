@@ -8,6 +8,7 @@ export type MarketMemoryRow={
  target:number;observedAt:number;source:string;quoteAt:number;mid:number;spread:number|null;
  regime:GoldRegime;baseline:OpeningSide;trend:OpeningSide;atr:number;
  flowAt:number|null;flowDelta:number|null;fastDelta:number|null;flowSources:number;flowSide:OpeningSide;
+ compressionShadow?:{version:'COMPRESSION_CHALLENGER_V1';side:'BUY'|'SELL';basis:'PERSISTENT_PROXY'|'INVERSE_BODY';issuedAt:number};
  session:string;outcome:'PENDING'|'UNKNOWN'|'SETTLED';settledAt?:number;
  open?:number;close?:number;high?:number;low?:number;direction?:Side;
  moveAtr?:number;buyReachAtr?:number;sellReachAtr?:number;firstThreshold?:'BUY'|'SELL'|'AMBIGUOUS'|'NONE';firstMinute?:number|null;
@@ -45,7 +46,21 @@ export function captureMarketMemory(now:number,source:string,raw:unknown,quote:a
  const r=goldOpeningRegime(bars,now);
  const flowFresh=flow.asOf!=null&&flow.asOf<=now&&now-flow.asOf<=10000&&flow.sources.length>0;
  const finitePct=(v:unknown)=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=100?v:null;
+ // Experimental challenger only. Compare independent sustained proxy tape
+ // with a separate contrarian last-body hypothesis in compression. Freeze
+ // before the target; no access to the outcome or permission to trade.
+ const delta=flowFresh?finitePct(flow.delta):null;
+ const fast=flowFresh&&flow.fastBuyPct!=null?finitePct(flow.fastBuyPct*2-100):null;
+ let compressionShadow:MarketMemoryRow['compressionShadow'];
+ if(r.regime==='COMPRESSION'){
+   const persistent=flowFresh&&new Set(flow.sources).size>=2&&
+     flow.historyReady===true&&flow.state!=='CONFLICT'&&delta!==null&&fast!==null&&
+     Math.abs(delta)>=25&&Math.abs(fast)>=25&&Math.sign(delta)===Math.sign(fast);
+   if(persistent)compressionShadow={version:'COMPRESSION_CHALLENGER_V1',side:delta!>0?'BUY':'SELL',basis:'PERSISTENT_PROXY',issuedAt:now};
+   else if(r.baseline!=='WAIT')compressionShadow={version:'COMPRESSION_CHALLENGER_V1',side:r.baseline==='BUY'?'SELL':'BUY',basis:'INVERSE_BODY',issuedAt:now};
+ }
  return {target,observedAt:now,source,quoteAt:tick.sourceTime,mid:tick.price,
+   ...(compressionShadow?{compressionShadow}:{}),
    spread:tick.bid!=null&&tick.ask!=null&&tick.ask>tick.bid?tick.ask-tick.bid:null,
    regime:r.regime,baseline:r.baseline,trend:r.trend,atr,
    flowAt:flowFresh?flow.asOf:null,flowDelta:flowFresh?finitePct(flow.delta):null,
@@ -102,6 +117,31 @@ function mergeMemoryForSources(now:number,sources:readonly string[],...inputs:un
  }
  return [...map.values()].sort((a,b)=>a.target-b.target).slice(-2016);
 }
+export function compressionShadowReport(rows:readonly MarketMemoryRow[]){
+ const seen=new Set<string>();
+ const groups=['PERSISTENT_PROXY','INVERSE_BODY'].map(basis=>{
+   let issued=0,graded=0,hits=0,baselineHits=0,firstN=0,firstHits=0,baselineFirstHits=0;
+   for(const r of rows){
+     const c=r.compressionShadow;
+     if(!c||c.version!=='COMPRESSION_CHALLENGER_V1'||c.basis!==basis||
+       r.regime!=='COMPRESSION'||c.issuedAt!==r.observedAt||c.issuedAt>=r.target||
+       r.target-c.issuedAt<1000||r.target-c.issuedAt>30000||
+       (c.side!=='BUY'&&c.side!=='SELL'))continue;
+     const key=r.source+'|'+r.target;
+     if(seen.has(key))continue;seen.add(key);issued++;
+     if(r.outcome!=='SETTLED'||!Number.isFinite(r.settledAt)||r.settledAt!<r.target+303000||
+       (r.baseline!=='BUY'&&r.baseline!=='SELL'))continue;
+     if(r.direction==='BUY'||r.direction==='SELL'){
+       graded++;if(c.side===r.direction)hits++;if(r.baseline===r.direction)baselineHits++;
+     }
+     if(r.firstThreshold==='BUY'||r.firstThreshold==='SELL'){
+       firstN++;if(c.side===r.firstThreshold)firstHits++;if(r.baseline===r.firstThreshold)baselineFirstHits++;
+     }
+   }
+   return {basis,issued,graded,hits,baselineHits,firstN,firstHits,baselineFirstHits};
+ });
+ return {groups,tradeAuthorized:false,note:'Forward-only challenger; first ATR excursion interval-censored to M1; no fill or proof of profit'};
+}
 export function marketMemoryReport(rows:readonly MarketMemoryRow[]){
  const groups=new Map<string,MarketMemoryRow[]>();
  for(const r of rows){
@@ -114,7 +154,7 @@ export function marketMemoryReport(rows:readonly MarketMemoryRow[]){
    const rs=all.filter(r=>r.outcome==='SETTLED'),strong=rs.filter(r=>Math.abs(r.moveAtr??0)>=1);
    return {key,n:rs.length,strong:strong.length,strongUp:strong.filter(r=>r.direction==='BUY').length,
    strongDown:strong.filter(r=>r.direction==='SELL').length,flowCovered:rs.filter(r=>r.flowSources>=2).length};
- }),scope:'FORWARD_RESEARCH_NO_TRADE_PROFIT'};
+ }),compressionShadow:compressionShadowReport(rows),scope:'FORWARD_RESEARCH_NO_TRADE_PROFIT'};
 }
 
 export function mergeMarketMemory(now:number,...inputs:unknown[]){return mergeMemoryForSources(now,['Biquote · MT5 XAUUSD candles','Deriv · XAUUSD'],...inputs);}
