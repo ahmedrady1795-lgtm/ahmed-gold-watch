@@ -32,11 +32,14 @@ const response=status=>({status,ok:status>=200&&status<300,headers:{get:()=>null
  next[0](response(429));next[1](response(200));
  await c;
  now+=120001;
- await e.warmAiServices();
- assert.equal(calls.length,4,'HTTP 429 must trigger an additional five-minute cooldown');
+ const neuralOnly=e.warmAiServices();
+ assert.equal(calls.length,5,'429 on ML must not pause healthy Neural');
+ assert.equal(calls.at(-1),'https://neural.example/health');
+ pending.splice(0,1).forEach(done=>done(response(200)));
+ await neuralOnly;
  now+=180000;
  const d=e.warmAiServices();
- assert.equal(calls.length,6,'health recovery resumes after a bounded cooldown');
+ assert.equal(calls.length,7,'both health probes resume after independent bounded cooldown');
  pending.splice(0,2).forEach(done=>done(response(200)));
  await d;
  console.log('PASS: deduplicated AI warmup, two-minute quiet period and 429 cooldown with no false readiness');

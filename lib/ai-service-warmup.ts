@@ -4,26 +4,30 @@ import {healthProbe} from './ai-readiness';
  * Render service: one attempt per 2 minutes, at least 5 minutes after 429.
  * Health checks do not certify model quality or produce trading signals. */
 let running:Promise<void>|null=null;
-let nextAllowedAt=0;
+const nextAllowedAt=new Map<string,number>();
 export function warmAiServices():Promise<void>{
  if(running)return running;
- if(Date.now()<nextAllowedAt)return Promise.resolve();
- const urls=[process.env.ML_ENGINE_URL,
+ const configured=[process.env.ML_ENGINE_URL,
   process.env.NEURAL_ENABLED==='0'?null:process.env.NEURAL_ENGINE_URL]
-  .filter((v):v is string=>Boolean(v?.trim()));
+  .filter((v):v is string=>Boolean(v?.trim())).map(v=>v.trim().replace(/\/$/,''));
+ const urls=[...new Set(configured)].filter(base=>{
+   try{
+     const url=new URL(base);
+     return ['http:','https:'].includes(url.protocol)&&Date.now()>=(nextAllowedAt.get(url.origin)||0)&&Date.now()>=aiRetryAt(base);
+   }catch{return false;}
+ });
  if(!urls.length)return Promise.resolve();
- nextAllowedAt=Date.now()+120000;
  running=Promise.allSettled(urls.map(async base=>{
-  if(Date.now()<aiRetryAt(base.trim()))return;
-  const url=new URL(base.trim());
-  if(!['http:','https:'].includes(url.protocol))return;
+  const url=new URL(base);
+  if(Date.now()<(nextAllowedAt.get(url.origin)||0)||Date.now()<aiRetryAt(base))return;
+  nextAllowedAt.set(url.origin,Date.now()+120000);
   url.pathname=url.pathname.replace(/\/$/,'')+'/health';
   const status=await healthProbe(base.trim(),45000);
   if(status?.status==='RATE_LIMITED'){
-    nextAllowedAt=Math.max(nextAllowedAt,Date.now()+300000);
+    nextAllowedAt.set(url.origin,Math.max(nextAllowedAt.get(url.origin)||0,Date.now()+300000,aiRetryAt(base)));
   }
   if(status?.ok===true){
-    const role=base===process.env.ML_ENGINE_URL?'ML':'NEURAL';
+    const role=base===process.env.ML_ENGINE_URL?.trim().replace(/\/$/,'')?'ML':'NEURAL';
     const qualified=role==='ML'?
       Boolean(status.readiness?.m1||status.readiness?.m5):
       Boolean(status.prediction?.ready);
