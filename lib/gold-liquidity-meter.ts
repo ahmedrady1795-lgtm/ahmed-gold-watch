@@ -45,7 +45,7 @@ export function goldLiquidityMeter(perp:PaxgFlow|null|undefined,token:PaxgFlow|n
 export type GoldCombinedLiquidity={buyPct:number|null;sellPct:number|null;delta:number|null;
  sources:string[];asOf:number|null;state:'BUY'|'SELL'|'BALANCED'|'CONFLICT'|'UNAVAILABLE';
  strongSide:'BUY'|'SELL'|'WAIT';ageSeconds:number|null;detail:string;actionable:false;
- fastBuyPct?:number;persistentBuyPct?:number;persistentSources?:number;coverage?:'PARTIAL'|'MULTI';stableSources?:number;sampleCount?:number;historyReady?:boolean};
+ fastBuyPct?:number;persistentBuyPct?:number;persistentSources?:number;persistentSourceIds?:string[];coverage?:'PARTIAL'|'MULTI';stableSources?:number;sampleCount?:number;historyReady?:boolean};
 export function combineGoldLiquidity(perp:PaxgFlow|null|undefined,token:PaxgFlow|null|undefined,now:number,open:boolean):GoldCombinedLiquidity{
  const blank:GoldCombinedLiquidity={buyPct:null,sellPct:null,delta:null,sources:[],asOf:null,
    state:'UNAVAILABLE',strongSide:'WAIT',ageSeconds:null,detail:'لا توجد عينات تنفيذ حديثة',actionable:false};
@@ -97,7 +97,7 @@ export function combineGoldLiquidity(perp:PaxgFlow|null|undefined,token:PaxgFlow
  return {buyPct:buy,sellPct:sell,delta:Math.round(d),sources:v.map(r=>r.source),asOf,
    state:conflict?'CONFLICT':d>=10?'BUY':d<=-10?'SELL':'BALANCED',strongSide,
    ageSeconds:Math.floor((now-asOf)/1000),actionable:false,
-   fastBuyPct:Math.round((100+rawDelta)/2),persistentBuyPct,persistentSources:long.length,coverage:v.length>=2?'MULTI':'PARTIAL',stableSources,
+   fastBuyPct:Math.round((100+rawDelta)/2),persistentBuyPct,persistentSources:long.length,persistentSourceIds:long.map(r=>r.source),coverage:v.length>=2?'MULTI':'PARTIAL',stableSources,
    sampleCount:v.reduce((sum,r)=>sum+r.count,0),historyReady:stableSources===v.length,
    detail:v.map(r=>r.source+' Δ '+r.raw.toFixed(1)+'%').join(' | ')+
      ' · متوسط نسب التنفيذ (وزن العقود 2 وPAXG 1، مخفّض للعينة الأقل من 20 تنفيذًا؛ 80% سجل 60ث و20% العينة القصيرة عند اكتمال عينة مرصودة كافية) · ليس سيولة XAUUSD العالمية أو تدفق رؤوس الأموال'};
@@ -112,7 +112,7 @@ export function goldLiquidityDisplay(live:GoldCombinedLiquidity,last:GoldCombine
  if(liveSources>=2)return {...live,displayStatus:'LIVE',liveSources};
  if(liveSources===1)return {...live,displayStatus:'PARTIAL',liveSources};
  if(last?.asOf!=null&&last.asOf<=now&&now-last.asOf<=60000&&last.buyPct!=null)
-   return {...last,state:'UNAVAILABLE',strongSide:'WAIT',actionable:false,fastBuyPct:undefined,persistentBuyPct:undefined,persistentSources:0,
+   return {...last,state:'UNAVAILABLE',strongSide:'WAIT',actionable:false,fastBuyPct:undefined,persistentBuyPct:undefined,persistentSources:0,persistentSourceIds:[],
      ageSeconds:Math.floor((now-last.asOf)/1000),displayStatus:'LAST',liveSources:0,
      detail:'آخر عينة محفوظة، ليست بيانات حية ولا تستخدم في القنص · '+last.detail};
  return {...live,displayStatus:'UNAVAILABLE',liveSources};
