@@ -1,0 +1,7 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript');
+const ex={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/global-gold-flow.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,{exports:ex});
+const {parseGoldCot,globalGoldContext}=ex,now=Date.parse('2026-12-01T08:00:00Z');
+const row={cftc_contract_market_code:'088691',market_and_exchange_names:'GOLD - COMMODITY EXCHANGE INC.',report_date_as_yyyy_mm_dd:'2026-11-24T00:00:00.000',open_interest_all:'200000',m_money_positions_long_all:'90000',m_money_positions_short_all:'30000'};
+const old={...row,report_date_as_yyyy_mm_dd:'2026-11-17T00:00:00.000',m_money_positions_long_all:'80000'};
+const result=parseGoldCot([old,row,{...row,cftc_contract_market_code:'012345'},{...row,report_date_as_yyyy_mm_dd:'2026-12-08'}],now);
+assert.equal(result.latest.longPct,75);assert.equal(result.netChange,10000);assert.equal(result.latest.net,60000);assert.equal(globalGoldContext(result,now,now).executionWeight,0);assert.equal(globalGoldContext(result,now,now).cotStatus,'PERIODIC');assert.equal(globalGoldContext(result,now+15*86400000,now).cotStatus,'STALE');assert.equal(parseGoldCot([{...row,m_money_positions_long_all:''}],now),null);assert.equal(parseGoldCot([row,{...row,m_money_positions_long_all:'100000'}],now),null);console.log('PASS weekly institutional positioning, future date, duplicate conflict and intraday isolation');

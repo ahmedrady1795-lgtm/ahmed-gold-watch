@@ -13,6 +13,7 @@ import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import SniperM15Summary from './SniperM15Summary';
 import IctH4Chart from './IctH4Chart';
 import ShortScalpStrip from './ShortScalpStrip';
+import GlobalGoldFlow from './GlobalGoldFlow';
 import {liveQuoteStatus,shortScalpDisplay,type ShortSetup} from '../lib/short-scalp-display';
 import {assessPrewave,type PrewaveFlow} from '../lib/sniper-prewave';
 import {analyzeIctH4,assessIctDecision} from '../lib/ict-h4-context';
@@ -1579,7 +1580,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
        <div className="gold-meter-battery" aria-label="نسب التنفيذ الموزونة؛ ليست كامل سيولة الذهب"
          style={{display:'block',height:8,borderRadius:5,overflow:'hidden',
            background:displayedGold.buyPct!=null?
-             'linear-gradient(to right,'+(displayedGold.displayStatus==='LAST'?'#728691':'#62e6b0')+' 0%,'+(displayedGold.displayStatus==='LAST'?'#728691':'#62e6b0')+' '+displayedGold.buyPct+'%,#fa92a4 '+displayedGold.buyPct+'%,#fa92a4 100%)':'#293745'}}/>
+             'linear-gradient(to right,'+(displayedGold.displayStatus==='LAST'?'#728691':'#62e6b0')+' 0%,'+(displayedGold.displayStatus==='LAST'?'#728691':'#62e6b0')+' '+displayedGold.buyPct+'%,'+(displayedGold.displayStatus==='LAST'?'#475761':'#fa92a4')+' '+displayedGold.buyPct+'%,'+(displayedGold.displayStatus==='LAST'?'#475761':'#fa92a4')+' 100%)':'#293745'}}/>
        <div className="qannas-flow-mini" aria-label="شراء وبيع لحظي ومستمر">
          {([{label:'لحظي',buy:displayedGold.fastBuyPct},{label:'60ث',buy:displayedGold.persistentBuyPct}] as const).map(r=>
            <div key={r.label}><small>{r.label}</small><b>{r.buy!=null?r.buy+'%':'—'}</b><b>{r.buy!=null?(100-r.buy)+'%':'—'}</b></div>)}
@@ -2263,6 +2264,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
        marketOpen={marketOpen} onSignal={onChartLead} compact/>
    </aside>
      <ShortScalpStrip plan={scalpDisplay}/>
+     {asset==='GOLD'&&<GlobalGoldFlow now={now}/>}
      <small className="sniper-chart-source-note">
        شموع M5 فعلية · {String(x?.candleSource||'المصدر غير متاح')}
      </small>

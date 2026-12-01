@@ -384,3 +384,5 @@
 .qannas-flow-venues summary{cursor:pointer;color:#a8bcc8}
 .qannas-flow-venue-row{display:grid;grid-template-columns:minmax(75px,1fr) repeat(3,minmax(35px,auto));gap:6px;align-items:center;padding:4px 0;font-variant-numeric:tabular-nums}
 @media(max-width:370px){.qannas-flow-mini{grid-template-columns:1fr}}
+
+.qannas-global-flow{padding:9px 12px;border:1px solid #2a414f;border-radius:10px;background:#0c1a25;color:#dce8f0;margin:8px 0}.qannas-global-flow summary{cursor:pointer;font-size:12px;font-weight:700}.qannas-global-flow small{display:block;color:#9fb6c3;font-size:11px;margin-top:5px}
