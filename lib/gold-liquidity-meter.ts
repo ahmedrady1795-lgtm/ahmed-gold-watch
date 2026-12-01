@@ -61,7 +61,9 @@ export function combineGoldLiquidity(perp:PaxgFlow|null|undefined,token:PaxgFlow
      if(!eligible(f,allowed))continue;
      const source=f.source!,old=rows.get(source);if(old&&old.at>f.tradeAt)continue;
      let d=f.tradeDeltaPct!,stabilized=false;
-     const history=f.executionHistory??packet.crossFlow?.venues.find(v=>v.source===source);
+     const history=[f.executionHistory,packet.crossFlow?.venues.find(v=>v.source===source)]
+       .filter(h=>h&&h.source===source&&Number.isFinite(h.asOf)&&h.asOf<=now&&now-h.asOf<=10000&&Math.abs(h.asOf-f.tradeAt)<=5000&&h.count>=20&&h.spanSeconds>=30&&[h.buy60s,h.sell60s].every(v=>Number.isFinite(v)&&v>=0)&&h.buy60s+h.sell60s>0)
+       .sort((a,b)=>b!.asOf-a!.asOf)[0];
      if(history&&history.source===source&&Number.isFinite(history.asOf)&&history.asOf<=now&&now-history.asOf<=10000&&
        Math.abs(history.asOf-f.tradeAt)<=5000&&history.count>=20&&history.spanSeconds>=30&&
        [history.buy60s,history.sell60s].every(v=>Number.isFinite(v)&&v>=0)&&history.buy60s+history.sell60s>0){
