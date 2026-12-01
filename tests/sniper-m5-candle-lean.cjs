@@ -267,3 +267,14 @@ for(const up of [true,false]){
  assert.equal(wave({...q,now:NaN,quoteAt:start}),null);
 }
 console.log('PASS: closed wave-end confirmation requires causal post-close quote');
+
+for(const up of [true,false]){
+ const rows=up?liveLeg:liveLeg.map(b=>({...b,open:200-b.open,high:200-b.low,low:200-b.high,close:200-b.close}));
+ const prices=[liveHigh-.1,liveHigh+.12,liveHigh+.10,liveHigh-.15,liveHigh-.17].map(p=>up?p:200-p);
+ const quotes=prices.map((price,i)=>({at:start+1000+2000*i,price}));
+ const q={now:start+10000,sourceReady:true,m1:rows,quotes};
+ assert.equal(liveWave(q)?.side,up?'SELL':'BUY');
+ assert.equal(liveWave(q)?.at,quotes[4].at);
+ assert.equal(liveWave({...q,quotes:[...quotes,{at:start+10000,price:prices[1]}]}),null);
+}
+console.log('PASS observed multi-tick wave rejection, no stale warning after a renewed extreme');
