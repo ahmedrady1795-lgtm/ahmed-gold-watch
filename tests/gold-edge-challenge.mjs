@@ -5,7 +5,7 @@ const bars=Array.from({length:16},(_,i)=>({time:target-(17-i)*60000,open:100,hig
 bars[15]={...bars[15],open:99.2,low:98.8,close:100.1};
 const flow={asOf:now-1000,sources:['Bybit XAUUSDT perpetual','OKX XAUUSDT perpetual'],state:'BUY',fastBuyPct:70};
 const ict={version:'ICT_FUSION_V1',issuedAt:now,tradeAuthorized:false,stage:'RETRACE',h4:'BUY',h1:'BUY',position:'DISCOUNT'};
-const input={now,target,bars,mid:100.1,atr:1,spread:.1,baseline:'SELL',flow,ict};
+const input={now,target,bars,mid:100.1,atr:1,spread:.1,baseline:'SELL',flow,ict,ictStructureReady:true};
 const p=captureGoldEdge(input);assert.equal(p.setup,'SWEEP_RECLAIM');assert.equal(p.side,'BUY');assert.equal(p.tradeAuthorized,false);
 assert.equal(captureGoldEdge({...input,flow:{...flow,asOf:now+1}}).side,'WAIT');
 assert.equal(captureGoldEdge({...input,ict:{...ict,issuedAt:now+1}}).side,'WAIT');
@@ -22,3 +22,9 @@ const r=goldEdgeReport([row,row],target+303000);assert.equal(r.groups[0].n,1);as
 assert.equal(goldEdgeReport([row],target).groups[0].n,0);
 assert.equal(goldEdgeReport([{...row,edgeResult:{...result,model:{...result.model,netR:999}}}],target+303000).groups[0].n,0);
 console.log('PASS prospective sweep challenger, cost stress, conservative ambiguous fills, paired baseline and no automatic live promotion');
+
+const h1=captureGoldEdge({...input,ict:{...ict,h4:'WAIT',h1:'BUY',stage:'NO_CONTEXT',position:'UNKNOWN'}});
+assert.equal(h1.contextBasis,'H1');assert.equal(h1.side,'BUY');
+assert.equal(captureGoldEdge({...input,ictStructureReady:false}).side,'WAIT');
+assert.equal(captureGoldEdge({...input,ict:{...ict,stage:'INVALIDATED'}}).side,'WAIT');
+console.log('PASS H1-only structure kept separate from H4, with ready context and no fabricated H4 scenario');

@@ -5,13 +5,13 @@ import type {GoldCombinedLiquidity} from './gold-liquidity-meter.ts';
 import type {IctDecision} from './ict-h4-context.ts';
 type Side='BUY'|'SELL';
 type Bar={time:number;open:number;high:number;low:number;close:number};
-export type EdgePlan={version:'GOLD_EDGE_V1';issuedAt:number;side:Side|'WAIT';setup:'SWEEP_RECLAIM'|'COMPRESSION_PRESSURE'|'NONE';baseline:Side|'WAIT';reference:number;atr:number;spread:number|null;reason:string;tradeAuthorized:false};
+export type EdgePlan={version:'GOLD_EDGE_V1';issuedAt:number;side:Side|'WAIT';setup:'SWEEP_RECLAIM'|'COMPRESSION_PRESSURE'|'NONE';baseline:Side|'WAIT';contextBasis:'H4'|'H1'|'NONE';reference:number;atr:number;spread:number|null;reason:string;tradeAuthorized:false};
 type Trial={exit:'STOP'|'TARGET'|'TIME';grossR:number;netR:number;ambiguous:boolean};
 export type EdgeResult={status:'SCORED'|'NO_SPREAD'|'GAP'|'NO_SETUP'|'NO_BASELINE';model?:Trial;baseline?:Trial};
 const side=(x:unknown):x is Side=>x==='BUY'||x==='SELL';
 const mean=(v:number[])=>v.reduce((a,b)=>a+b,0)/Math.max(1,v.length);
-export function captureGoldEdge(a:{now:number;target:number;bars:readonly Bar[];mid:number;atr:number;spread:number|null;baseline:unknown;flow:GoldCombinedLiquidity;ict?:IctDecision}):EdgePlan{
- const p:EdgePlan={version:'GOLD_EDGE_V1',issuedAt:a.now,side:'WAIT',setup:'NONE',baseline:side(a.baseline)?a.baseline:'WAIT',reference:a.mid,atr:a.atr,spread:a.spread,reason:'NO_CONTEXT',tradeAuthorized:false};
+export function captureGoldEdge(a:{now:number;target:number;bars:readonly Bar[];mid:number;atr:number;spread:number|null;baseline:unknown;flow:GoldCombinedLiquidity;ict?:IctDecision;ictStructureReady?:boolean}):EdgePlan{
+ const p:EdgePlan={version:'GOLD_EDGE_V1',issuedAt:a.now,side:'WAIT',setup:'NONE',contextBasis:'NONE',baseline:side(a.baseline)?a.baseline:'WAIT',reference:a.mid,atr:a.atr,spread:a.spread,reason:'NO_CONTEXT',tradeAuthorized:false};
  const {now,target,bars,mid,atr,flow,ict}=a;
  if(!Number.isSafeInteger(now)||target-now<1000||target-now>30000||!Number.isFinite(atr)||atr<=0||!Number.isFinite(mid)||mid<=0||
   bars.length!==16||bars.at(-1)!.time!==target-120000||bars.some((b,i)=>b.time+63000>now||i>0&&b.time-bars[i-1].time!==60000||
@@ -19,8 +19,11 @@ export function captureGoldEdge(a:{now:number;target:number;bars:readonly Bar[];
  const recent=flow.asOf!=null&&flow.asOf<=now&&now-flow.asOf<=10000&&new Set(flow.sources).size>=2&&flow.sources.some(s=>s.includes('XAUUSDT perpetual'))&&flow.state!=='CONFLICT'&&
   typeof flow.fastBuyPct==='number'&&Number.isFinite(flow.fastBuyPct)&&flow.fastBuyPct>=0&&flow.fastBuyPct<=100;
  if(!recent)return {...p,reason:'NO_FRESH_FLOW'};
- const context=ict?.version==='ICT_FUSION_V1'&&ict.issuedAt===now&&ict.tradeAuthorized===false&&ict.stage!=='NO_CONTEXT'&&ict.stage!=='INVALIDATED';
+ const context=a.ictStructureReady===true&&ict?.version==='ICT_FUSION_V1'&&ict.issuedAt===now&&ict.tradeAuthorized===false&&ict.stage!=='INVALIDATED';
  if(!context)return {...p,reason:'NO_ICT_CONTEXT'};
+ const lean=side(ict!.h4)?ict!.h4:side(ict!.h1)?ict!.h1:'WAIT';
+ if(!side(lean))return {...p,reason:'NO_DIRECTIONAL_STRUCTURE'};
+ p.contextBasis=side(ict!.h4)?'H4':'H1';
  const fast=2*flow.fastBuyPct!-100,last=bars.at(-1)!,prior=bars.slice(-9,-1),hi=Math.max(...prior.map(b=>b.high)),lo=Math.min(...prior.map(b=>b.low));
  // Closed sweep of an earlier range followed by reclaim and buying/selling
  // pressure. Context must agree with a discount/premium or H4/H1 direction.
@@ -35,8 +38,8 @@ export function captureGoldEdge(a:{now:number;target:number;bars:readonly Bar[];
  const ids=flow.persistentSourceIds??[],slow=flow.persistentBuyPct==null?null:2*flow.persistentBuyPct-100;
  const qualified=slow!==null&&Number.isFinite(slow)&&Math.abs(slow)<=100&&new Set(ids).size>=2&&ids.every(s=>flow.sources.includes(s))&&ids.some(s=>s.includes('XAUUSDT perpetual'));
  if(compressed&&qualified&&mid>bottom&&mid<top){
-  if(fast>=25&&slow!>=25&&top-mid<=.5*atr&&ict!.h4==='BUY'&&ict!.h1!=='SELL')return {...p,side:'BUY',setup:'COMPRESSION_PRESSURE',reason:'PREBREAK_BUY_PRESSURE'};
-  if(fast<=-25&&slow!<=-25&&mid-bottom<=.5*atr&&ict!.h4==='SELL'&&ict!.h1!=='BUY')return {...p,side:'SELL',setup:'COMPRESSION_PRESSURE',reason:'PREBREAK_SELL_PRESSURE'};
+  if(fast>=25&&slow!>=25&&top-mid<=.5*atr&&lean==='BUY'&&ict!.h1!=='SELL')return {...p,side:'BUY',setup:'COMPRESSION_PRESSURE',reason:'PREBREAK_BUY_PRESSURE'};
+  if(fast<=-25&&slow!<=-25&&mid-bottom<=.5*atr&&lean==='SELL'&&ict!.h1!=='BUY')return {...p,side:'SELL',setup:'COMPRESSION_PRESSURE',reason:'PREBREAK_SELL_PRESSURE'};
  }
  return {...p,reason:'NO_SETUP'};
 }
@@ -72,7 +75,7 @@ export function goldEdgeReport(rows:readonly Row[],now=Date.now()){
  for(const r of rows){
   const p=r.edgePlan;if(!p||p.version!=='GOLD_EDGE_V1'||p.tradeAuthorized!==false||p.issuedAt!==r.observedAt||p.issuedAt>now||r.target-p.issuedAt<1000||r.target-p.issuedAt>30000||!Number.isFinite(p.atr)||p.atr<=0)continue;
   const id=r.source+'|'+r.target;if(seen.has(id))continue;seen.add(id);
-  const key=r.source+'|'+p.setup,g=groups.get(key)??{observed:0,issued:0,settled:0,missed:0,noSpread:0,gap:0,noBaseline:0,n:0,modelNet:0,baselineNet:0,wins:0,losses:0,ambiguous:0,days:new Set<string>(),daily:new Map<string,number>()};groups.set(key,g);
+  const key=r.source+'|'+p.setup+'|'+(p.contextBasis??'NONE'),g=groups.get(key)??{observed:0,issued:0,settled:0,missed:0,noSpread:0,gap:0,noBaseline:0,n:0,modelNet:0,baselineNet:0,wins:0,losses:0,ambiguous:0,days:new Set<string>(),daily:new Map<string,number>()};groups.set(key,g);
   g.observed++;if(side(p.side))g.issued++;
   if(r.outcome!=='SETTLED'||!Number.isFinite(r.settledAt)||r.settledAt!<r.target+303000||r.settledAt!>now)continue;
   g.settled++;if(!side(p.side)&&(r.firstThreshold==='BUY'||r.firstThreshold==='SELL'))g.missed++;

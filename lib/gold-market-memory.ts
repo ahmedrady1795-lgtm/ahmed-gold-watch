@@ -77,11 +77,12 @@ export function captureMarketMemory(now:number,source:string,raw:unknown,quote:a
    if(persistent)compressionShadow={version:'COMPRESSION_CHALLENGER_V1',side:delta!>0?'BUY':'SELL',basis:'PERSISTENT_PROXY',issuedAt:now};
    else if(r.baseline!=='WAIT')compressionShadow={version:'COMPRESSION_CHALLENGER_V1',side:r.baseline==='BUY'?'SELL':'BUY',basis:'INVERSE_BODY',issuedAt:now};
  }
- const ictShadow=frames?.h1?assessIctDecision(analyzeIctH4(frames.h1,now),{now,price:tick.price,quoteAt:tick.sourceTime,sourceReady:true,m1:raw,m5:frames.m5,flow}):undefined;
+ const ictContext=frames?.h1?analyzeIctH4(frames.h1,now):undefined;
+ const ictShadow=ictContext?assessIctDecision(ictContext,{now,price:tick.price,quoteAt:tick.sourceTime,sourceReady:true,m1:raw,m5:frames?.m5,flow}):undefined;
  const quotes=pre?prewaveObservedQuotes(pre.quotes,quote,now):[];
  const prewave=pre?assessPrewave({now,price:tick.price,quoteAt:tick.sourceTime,sourceReady:true,m1:raw,quotes,flow,priorFlow:pre.priorFlow,news:pre.news}):undefined;
  const spread=tick.bid!=null&&tick.ask!=null&&tick.ask>tick.bid?tick.ask-tick.bid:null;
- const edgePlan=captureGoldEdge({now,target,bars,mid:tick.price,atr,spread,baseline:r.baseline,flow,ict:ictShadow});
+ const edgePlan=captureGoldEdge({now,target,bars,mid:tick.price,atr,spread,baseline:r.baseline,flow,ict:ictShadow,ictStructureReady:ictContext?.ready===true});
  return {target,observedAt:now,source,quoteAt:tick.sourceTime,mid:tick.price,edgePlan,
    ...(prewave?{prewave}:{}),
    ...(ictShadow?{ictShadow}:{}),
