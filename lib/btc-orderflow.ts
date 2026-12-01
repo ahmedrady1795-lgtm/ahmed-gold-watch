@@ -317,7 +317,7 @@ export function btcPressureEvidence(raw:readonly Print[],now:number):BtcPressure
    const from=asOf-(3-i)*5000,to=from+5000;
    const a=rows.filter(p=>p.time>from&&p.time<=to);
    if(a.length<5||a.at(-1)!.time-a[0].time<1000)return {asOf,windows,complete:false};
-   const volume=a.reduce((s,p)=>s+p.size,0),delta=100*a.reduce((s,p)=>s+(p.aggressor==='BUY'?p.size:-p.size),0)/volume;
+   const volume=a.reduce((s,p)=>s+p.size,0),delta=100*(a.reduce((s,p)=>s+(p.aggressor==='BUY'?p.size:-p.size),0)/volume);
    windows.push({from:a[0].time,to:a.at(-1)!.time,count:a.length,volume,delta,
      dominantShare:Math.max(...a.map(p=>p.size))/volume,first:a[0].price,last:a.at(-1)!.price,
      low:Math.min(...a.map(p=>p.price)),high:Math.max(...a.map(p=>p.price))});
