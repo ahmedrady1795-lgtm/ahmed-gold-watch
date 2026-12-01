@@ -120,7 +120,8 @@ async function sample():Promise<PaxgFlow>{
  const a=choose(by.sample,ar),c=choose(ok.sample,cr);
  const fresh=[a,b,c].filter((x):x is NonNullable<typeof x>=>Boolean(x&&freshVenue(x,now))).map(x=>{
    const venue=x.flow.source?.startsWith('Bybit')?'bybit':x.flow.source?.startsWith('OKX')?'okx':'binance';
-   return {...x,evidence:updateVenueHistory(histories[venue],x.flow.source!,now,[],null)};
+   const h=updateVenueHistory(histories[venue],x.flow.source!,now,[],null);
+   return {...x,evidence:{...x.evidence,asOf:h.asOf,count:h.count,spanSeconds:h.spanSeconds,sampledCvd60s:h.sampledCvd60s,buy60s:h.buy60s,sell60s:h.sell60s}};
  });
  if(now-lastReport>=30000){lastReport=now;console.info('[GOLD-PERP-SOURCES]',JSON.stringify({failures,streams:{bybit:by.report,okx:ok.report},bybit:a?.flow?{count:a.flow.count,tradeAt:a.flow.tradeAt}:null,binance:b?.flow?{count:b.flow.count,tradeAt:b.flow.tradeAt}:null,okx:c?.flow?{count:c.flow.count,tradeAt:c.flow.tradeAt}:null}));}
  const av=a?.evidence,bv=b?.evidence;
