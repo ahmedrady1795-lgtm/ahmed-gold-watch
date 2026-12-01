@@ -1,4 +1,5 @@
 import type {PaxgFlow} from './paxg-flow';
+import type {FlowWindow} from './gold-flow-history';
 export type GoldLiquidityMeter={state:'BUY'|'SELL'|'BALANCED'|'CONFLICT'|'UNAVAILABLE';
  delta:number|null;strength:number|null;label:string;source:string;ageSeconds:number|null;detail:string;dynamic?:string};
 const sources=['Bybit XAUUSDT perpetual','Binance XAUUSDT perpetual','OKX XAUUSDT perpetual','Binance PAXG/USDT proxy','Kraken PAXG/USD proxy'];
@@ -44,10 +45,11 @@ export function goldLiquidityMeter(perp:PaxgFlow|null|undefined,token:PaxgFlow|n
 // samples receive weight 2, token spot 1. A 60-second deduplicated perpetual
 // history can stabilize its own 30-second sample; never smooth across sources.
 // Spot markets use the same deduplicated 60-second history when available.
+export type GoldPressureWindow={seconds:5|15|30|60;buyPct:number;sellPct:number;count:number;sources:string[];asOf:number};
 export type GoldCombinedLiquidity={buyPct:number|null;sellPct:number|null;delta:number|null;
  sources:string[];asOf:number|null;state:'BUY'|'SELL'|'BALANCED'|'CONFLICT'|'UNAVAILABLE';
  strongSide:'BUY'|'SELL'|'WAIT';ageSeconds:number|null;detail:string;actionable:false;
- fastBuyPct?:number;persistentBuyPct?:number;persistentSources?:number;persistentSourceIds?:string[];coverage?:'PARTIAL'|'MULTI';stableSources?:number;sampleCount?:number;historyReady?:boolean;venueRatios?:GoldVenueRatio[]};
+ fastBuyPct?:number;persistentBuyPct?:number;persistentSources?:number;persistentSourceIds?:string[];coverage?:'PARTIAL'|'MULTI';stableSources?:number;sampleCount?:number;historyReady?:boolean;venueRatios?:GoldVenueRatio[];pressureWindows?:GoldPressureWindow[]};
 export function combineGoldLiquidity(perp:PaxgFlow|null|undefined,token:PaxgFlow|null|undefined,now:number,open:boolean):GoldCombinedLiquidity{
  const blank:GoldCombinedLiquidity={buyPct:null,sellPct:null,delta:null,sources:[],asOf:null,
    state:'UNAVAILABLE',strongSide:'WAIT',ageSeconds:null,detail:'لا توجد عينات تنفيذ حديثة',actionable:false};
@@ -56,7 +58,7 @@ export function combineGoldLiquidity(perp:PaxgFlow|null|undefined,token:PaxgFlow
    Number.isSafeInteger(f.observedAt)&&Number.isSafeInteger(f.tradeAt)&&f.tradeAt>0&&
    f.tradeAt<=f.observedAt&&f.observedAt<=now&&now-f.observedAt<=12000&&now-f.tradeAt<=10000&&
    Number.isInteger(f.count)&&f.count>=3&&Number.isFinite(f.tradeDeltaPct)&&Math.abs(f.tradeDeltaPct!)<=100;
- const rows=new Map<string,{source:string;delta:number;raw:number;weight:number;at:number;count:number;stable:boolean;historyDelta:number|null;historyAt:number|null}>();
+ const rows=new Map<string,{source:string;delta:number;raw:number;weight:number;at:number;count:number;stable:boolean;historyDelta:number|null;historyAt:number|null;windows:FlowWindow[]}>();
  for(const [packet,allowed,weight] of [[perp,sources.slice(0,3),2],[token,sources.slice(3),1]] as const){
    if(!packet)continue;
    for(const f of [...(packet.venueSamples??[]),packet]){
@@ -73,7 +75,8 @@ export function combineGoldLiquidity(perp:PaxgFlow|null|undefined,token:PaxgFlow
        d=.20*d+.80*stable;stabilized=true;historyDelta=stable;
      }
      if(old&&old.at===f.tradeAt&&(old.count>f.count||old.stable&&!stabilized||old.stable===stabilized&&old.count>=f.count))continue;
-     rows.set(source,{source,delta:d,raw:f.tradeDeltaPct!,weight,at:f.tradeAt,count:f.count,stable:stabilized,historyDelta,historyAt:stabilized?history!.asOf:null});
+     const windows=[f.executionHistory,packet.crossFlow?.venues.find(v=>v.source===source)].filter(h=>h&&h.source===source&&Array.isArray(h.windows)&&h.asOf<=now&&now-h.asOf<=10000&&Math.abs(h.asOf-f.tradeAt)<=5000).flatMap(h=>h!.windows??[]);
+     rows.set(source,{source,delta:d,raw:f.tradeDeltaPct!,weight,at:f.tradeAt,count:f.count,stable:stabilized,historyDelta,historyAt:stabilized?history!.asOf:null,windows});
    }
  }
  const v=[...rows.values()];if(!v.length)return blank;
@@ -96,12 +99,18 @@ export function combineGoldLiquidity(perp:PaxgFlow|null|undefined,token:PaxgFlow
  const strongSide=conflict?'WAIT':d>=35&&rawDelta>=25&&buyAgree.length>=2&&buyAgree.some(r=>r.weight===2)?'BUY':
    d<=-35&&rawDelta<=-25&&sellAgree.length>=2&&sellAgree.some(r=>r.weight===2)?'SELL':'WAIT';
  const asOf=Math.min(...v.map(r=>Math.min(r.at,r.historyAt??r.at)));
+ const pressureWindows:GoldPressureWindow[]=([5,15,30,60] as const).flatMap(seconds=>{
+   const samples=v.flatMap(r=>{const w=r.windows.filter(w=>w.seconds===seconds&&Number.isSafeInteger(w.sampledAt)&&w.sampledAt<=now&&now-w.sampledAt<=Math.min(8000,seconds*1000)&&Number.isSafeInteger(w.asOf)&&w.asOf>0&&w.asOf<=w.sampledAt&&w.sampledAt-w.asOf<=seconds*1000&&now-w.asOf<=Math.min(10000,seconds*1000)&&Number.isInteger(w.count)&&w.count>=(seconds===5?3:seconds===15?5:8)&&[w.buy,w.sell].every(n=>Number.isFinite(n)&&n>=0)&&Number.isFinite(w.buy+w.sell)&&w.buy+w.sell>0).sort((a,b)=>b.sampledAt-a.sampledAt||b.asOf-a.asOf)[0];return w?[{source:r.source,weight:r.weight*Math.min(1,w.count/20),w}]:[];});
+   if(!samples.length)return [];
+   const total=samples.reduce((n,r)=>n+r.weight,0),buyPct=Math.round(100*samples.reduce((n,r)=>n+r.weight*r.w.buy/(r.w.buy+r.w.sell),0)/total);
+   return [{seconds,buyPct,sellPct:100-buyPct,count:samples.reduce((n,r)=>n+r.w.count,0),sources:samples.map(r=>r.source),asOf:Math.min(...samples.map(r=>r.w.asOf))}];
+ });
  const venueRatios:GoldVenueRatio[]=v.map(r=>{const buyPct=Math.round((100+r.delta)/2);return {source:r.source,buyPct,sellPct:100-buyPct,fastBuyPct:Math.round((100+r.raw)/2),historyBuyPct:r.historyDelta===null?null:Math.round((100+r.historyDelta)/2),count:r.count,at:r.at,historyAt:r.historyAt,weightPct:100*weightOf(r)/total};});
  return {buyPct:buy,sellPct:sell,delta:Math.round(d),sources:v.map(r=>r.source),asOf,
    state:conflict?'CONFLICT':d>=10?'BUY':d<=-10?'SELL':'BALANCED',strongSide,
    ageSeconds:Math.floor((now-asOf)/1000),actionable:false,
    fastBuyPct:Math.round((100+rawDelta)/2),persistentBuyPct,persistentSources:long.length,persistentSourceIds:long.map(r=>r.source),coverage:v.length>=2?'MULTI':'PARTIAL',stableSources,
-   sampleCount:v.reduce((sum,r)=>sum+r.count,0),historyReady:stableSources===v.length,venueRatios,
+   sampleCount:v.reduce((sum,r)=>sum+r.count,0),historyReady:stableSources===v.length,venueRatios,pressureWindows,
    detail:v.map(r=>r.source+' Δ '+r.raw.toFixed(1)+'%').join(' | ')+
      ' · متوسط نسب التنفيذ (وزن العقود 2 وPAXG 1، مخفّض للعينة الأقل من 20 تنفيذًا؛ 80% سجل 60ث و20% العينة القصيرة عند اكتمال عينة مرصودة كافية) · ليس سيولة XAUUSD العالمية أو تدفق رؤوس الأموال'};
 }
@@ -120,10 +129,10 @@ export function goldLiquidityDisplay(live:GoldCombinedLiquidity,last:GoldCombine
  if(open&&liveSources>=2)return {...live,displayStatus:'LIVE',liveSources};
  if(open&&liveSources===1)return {...live,displayStatus:'PARTIAL',liveSources};
  if(last?.asOf!=null&&last.asOf<=now&&last.buyPct!=null)
-   return {...last,state:'UNAVAILABLE',strongSide:'WAIT',actionable:false,fastBuyPct:undefined,persistentBuyPct:undefined,persistentSources:0,persistentSourceIds:[],venueRatios:[],
+   return {...last,state:'UNAVAILABLE',strongSide:'WAIT',actionable:false,fastBuyPct:undefined,persistentBuyPct:undefined,persistentSources:0,persistentSourceIds:[],venueRatios:[],pressureWindows:[],
      ageSeconds:Math.floor((now-last.asOf)/1000),displayStatus:'LAST',liveSources:0,
      detail:'آخر عينة محفوظة، ليست بيانات حية ولا تستخدم في القنص · '+last.detail};
- return {...live,buyPct:null,sellPct:null,delta:null,sources:[],asOf:null,state:'UNAVAILABLE',strongSide:'WAIT',ageSeconds:null,fastBuyPct:undefined,persistentBuyPct:undefined,persistentSources:0,persistentSourceIds:[],venueRatios:[],displayStatus:'UNAVAILABLE',liveSources:0};
+ return {...live,buyPct:null,sellPct:null,delta:null,sources:[],asOf:null,state:'UNAVAILABLE',strongSide:'WAIT',ageSeconds:null,fastBuyPct:undefined,persistentBuyPct:undefined,persistentSources:0,persistentSourceIds:[],venueRatios:[],pressureWindows:[],displayStatus:'UNAVAILABLE',liveSources:0};
 }
 /** Display-only archive: never restore execution evidence or source readiness. */
 export function restoreGoldLiquidityDisplay(raw:unknown,now:number):GoldCombinedLiquidity|null{

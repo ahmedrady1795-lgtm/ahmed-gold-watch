@@ -89,3 +89,12 @@ assert.equal(goldFlowDisplayClock(now,{...a,clientReceivedAt:now+30000}),now);
 assert.equal(goldFlowDisplayClock(now,{...a,observedAt:now+1000}),now);
 assert.equal(goldFlowDisplayClock(now+12000,justReceived),now+12000);
 console.log('PASS receipt-clock alignment for display only, no future-timestamp authorization');
+
+const win={seconds:5,asOf:now-1000,sampledAt:now,count:10,buy:7,sell:3};
+const wh={...history,windows:[win,{...win,seconds:60,count:40,buy:2,sell:8}]};
+const windows=combineGoldLiquidity({...a,executionHistory:wh},null,now,true).pressureWindows;
+assert.equal(windows.find(x=>x.seconds===5).buyPct,70);assert.equal(windows.find(x=>x.seconds===60).buyPct,20);
+assert.equal(combineGoldLiquidity({...a,executionHistory:wh},null,now+6000,true).pressureWindows.some(x=>x.seconds===5),false);
+assert.equal(goldLiquidityDisplay(gone,{...live,pressureWindows:windows},now+12000,true).pressureWindows.length,0);
+assert.equal(combineGoldLiquidity({...a,executionHistory:{...wh,windows:[{...win,sampledAt:now+1}]}},null,now,true).pressureWindows.length,0);
+console.log('PASS fixed observed pressure horizons, original timestamps, no stale short horizon');

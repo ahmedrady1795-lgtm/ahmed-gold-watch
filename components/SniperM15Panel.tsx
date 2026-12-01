@@ -1584,8 +1584,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
            background:displayedGold.buyPct!=null?
              'linear-gradient(to right,'+(displayedGold.displayStatus==='LAST'?'#728691':'#62e6b0')+' 0%,'+(displayedGold.displayStatus==='LAST'?'#728691':'#62e6b0')+' '+displayedGold.buyPct+'%,'+(displayedGold.displayStatus==='LAST'?'#475761':'#fa92a4')+' '+displayedGold.buyPct+'%,'+(displayedGold.displayStatus==='LAST'?'#475761':'#fa92a4')+' 100%)':'#293745'}}/>
        <div className="qannas-flow-mini" aria-label="شراء وبيع لحظي ومستمر">
-         {([{label:'لحظي',buy:displayedGold.fastBuyPct},{label:'60ث',buy:displayedGold.persistentBuyPct}] as const).map(r=>
-           <div key={r.label}><small>{r.label}</small><b>{r.buy!=null?r.buy+'%':'—'}</b><b>{r.buy!=null?(100-r.buy)+'%':'—'}</b></div>)}
+         {([5,15,30,60] as const).map(seconds=>{const w=displayedGold.pressureWindows?.find(x=>x.seconds===seconds);return <div key={seconds} title={w?w.sources.length+' مصدر · '+w.count+' تنفيذ مرصود':'لا توجد عينة مؤهلة لهذه الفترة'}><small>{seconds}ث{w?' · '+w.sources.length:''}</small><b>{w?w.buyPct+'%':'—'}</b><b>{w?w.sellPct+'%':'—'}</b></div>;})}
        </div>
        <details className="qannas-flow-venues">
          <summary>المصادر {displayedGold.liveSources}/{GOLD_LIQUIDITY_SOURCE_COUNT}</summary>

@@ -221,3 +221,7 @@ h.updateVenueHistory(tape,'Bybit',now,[rest[0]],null);
 assert.equal(tape.prints.has('1'),false,'conflicting trade ID is quarantined');
 assert.equal(h.recentGoldExecutionRows(tape,now).length,0);
 console.log('PASS merged independent transport samples, actual trade freshness and conflicting ID quarantine');
+
+const wledger=h.newVenueHistory();const windowRows=[{id:'old',at:now-40000,qty:8,buy:false},{id:'recent',at:now-3000,qty:2,buy:true},{id:'recent2',at:now-1000,qty:1,buy:false}];const we=h.updateVenueHistory(wledger,'Bybit',now,windowRows,null);
+assert.equal(we.windows.find(w=>w.seconds===5).count,2);assert.equal(we.windows.find(w=>w.seconds===5).buy,2);assert.equal(we.windows.find(w=>w.seconds===60).sell,9);assert.equal(h.updateVenueHistory(wledger,'Bybit',now,windowRows,null).windows.find(w=>w.seconds===5).count,2);
+console.log('PASS fixed 5/15/30/60s execution windows from deduplicated venue history');

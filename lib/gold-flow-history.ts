@@ -7,7 +7,8 @@ export type BookObservation={at:number;bid:number;ask:number;bidWall:number;askW
 export type VenueHistory={
  prints:Map<string,FlowPrint>;book:BookObservation|null;conflicts?:Map<string,number>;
 };
-export type VenueEvidence={source:string;asOf:number;count:number;spanSeconds:number;
+export type FlowWindow={seconds:5|15|30|60;asOf:number;sampledAt:number;count:number;buy:number;sell:number};
+export type VenueEvidence={source:string;asOf:number;count:number;spanSeconds:number;windows?:FlowWindow[];
  sampledCvd60s:number;buy60s:number;sell60s:number;
  bidWallShift:number|null;askWallShift:number|null;mid:number|null;bookAt:number|null;
 };
@@ -41,10 +42,12 @@ export function updateVenueHistory(state:VenueHistory,source:string,now:number,
  // Bound memory without pretending coverage is complete.
  while(state.prints.size>10000)state.prints.delete(state.prints.keys().next().value!);
  while(conflicts.size>10000)conflicts.delete(conflicts.keys().next().value!);
+ const windows:FlowWindow[]=([5,15,30,60] as const).map(seconds=>({seconds,asOf:0,sampledAt:now,count:0,buy:0,sell:0}));
  let buy=0,sell=0,first=Infinity,last=0;
  for(const p of state.prints.values()){
    if(p.buy)buy+=p.qty;else sell+=p.qty;
    first=Math.min(first,p.at);last=Math.max(last,p.at);
+   for(const w of windows)if(now-p.at<=w.seconds*1000){w.count++;w.asOf=Math.max(w.asOf,p.at);if(p.buy)w.buy+=p.qty;else w.sell+=p.qty;}
  }
  let bidWallShift:number|null=null,askWallShift:number|null=null;
  const prior=state.book;
@@ -57,7 +60,7 @@ export function updateVenueHistory(state:VenueHistory,source:string,now:number,
    if(!prior||book.at>prior.at)state.book=book;
  }else book=null;
  return {source,asOf:last,count:state.prints.size,spanSeconds:last?(last-first)/1000:0,
-   sampledCvd60s:buy-sell,buy60s:buy,sell60s:sell,bidWallShift,askWallShift,
+   sampledCvd60s:buy-sell,buy60s:buy,sell60s:sell,windows,bidWallShift,askWallShift,
    mid:book?(book.bid+book.ask)/2:null,bookAt:book?.at??null};
 }
 export function observeBook(raw:any,at:number,now:number):BookObservation|null{
