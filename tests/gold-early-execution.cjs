@@ -99,3 +99,21 @@ assert.match(source,/GOLD_EARLY_M1/);
 assert.match(ui,/desk\?\.asset==='GOLD'\?'رادار الذهب المبكر'/);
 assert.match(ui,/earlyExecutionAudit\.earlyGold/);
 console.log('PASS: Exness gold M1 early sweep BUY/SELL, displayed-DOM-only economics, source/session/gap checks, nonbroker paper LIMIT and missing-DOM watch');
+
+const compressed=Array.from({length:80},(_,i)=>{
+ const time=min-(80-i)*60000;
+ if(i<68)return {time,open:100,close:100,high:100.3,low:99.7};
+ if(i<76){const open=100+(i-68)*.18;return {time,open,close:open+.18,high:open+.40,low:open-.20};}
+ return {time,open:101.4,close:101.5,high:101.65,low:101.25};
+});
+for(const side of ['BUY','SELL']){
+ const mirror=p=>side==='BUY'?p:200-p;
+ const rows=side==='BUY'?compressed:compressed.map(b=>({...b,open:mirror(b.open),close:mirror(b.close),high:mirror(b.low),low:mirror(b.high)}));
+ const arg={...input(side),c1:rows,dom:null,quote:{...q(side),price:mirror(101.58),bid:mirror(101.58)-.06,ask:mirror(101.58)+.06}};
+ const result=detect(arg);
+ assert.equal(result.status,'EARLY_WATCH');assert.equal(result.setup,'COMPRESSION');assert.equal(result.side,side);
+ assert.equal(result.entry,null);assert.equal(result.brokerExecutionVerified,false);
+ assert.equal(detect({...arg,quote:{...arg.quote,price:mirror(101.8)}}).status,'WAIT');
+ assert.equal(detect({...arg,quote:{...arg.quote,at:min-1}}).status,'STALE');
+}
+console.log('PASS independent compression watch both sides, no late chase or broker authorization');
