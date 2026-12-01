@@ -369,3 +369,18 @@
 .qannas-scalp-empty{padding:4px 0}
 .sniper-m15-panel .sniper-m15-view-controls{display:flex;flex-wrap:wrap;gap:6px}.sniper-m15-panel .sniper-m15-view-controls button{border-radius:8px;min-height:32px}
 @media(max-width:370px){.sniper-m15-panel .qannas-market-strip{grid-template-columns:minmax(0,1fr)}}
+
+/* Numeric liquidity meter. Explanations stay in an optional disclosure. */
+.sniper-m15-panel .qannas-market-strip:has(>.qannas-meter-card:only-child){grid-template-columns:minmax(0,1fr)}
+.qannas-flow-head,.qannas-flow-numbers{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.qannas-flow-head small,.qannas-flow-mini small,.qannas-flow-venues small{font-size:10px;color:#9fb6c3}
+.qannas-flow-numbers b{font-size:clamp(14px,3.5vw,22px);font-variant-numeric:tabular-nums}
+.qannas-flow-numbers b:first-child,.qannas-flow-mini b:nth-child(2),.qannas-flow-venue-row b:nth-child(2){color:#62e6b0}
+.qannas-flow-numbers b:last-child,.qannas-flow-mini b:nth-child(3),.qannas-flow-venue-row b:nth-child(3){color:#fa92a4}
+.qannas-flow-numbers[data-stale="true"] b{color:#93a4b3}
+.qannas-flow-mini{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.qannas-flow-mini>div{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:8px;font-size:12px;font-variant-numeric:tabular-nums}
+.qannas-flow-venues{border-top:1px solid #2a414f;padding-top:5px;font-size:11px}
+.qannas-flow-venues summary{cursor:pointer;color:#a8bcc8}
+.qannas-flow-venue-row{display:grid;grid-template-columns:minmax(75px,1fr) repeat(3,minmax(35px,auto));gap:6px;align-items:center;padding:4px 0;font-variant-numeric:tabular-nums}
+@media(max-width:370px){.qannas-flow-mini{grid-template-columns:1fr}}

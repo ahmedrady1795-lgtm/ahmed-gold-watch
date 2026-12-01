@@ -58,3 +58,17 @@ assert.equal(twoHist.persistentBuyPct,80);assert.equal(twoHist.persistentSources
 assert.equal(twoHist.fastBuyPct,25);assert.equal(recovered.persistentBuyPct,undefined);
 assert.equal(goldLiquidityDisplay(gone,twoHist,now+12000,true).persistentBuyPct,undefined);
 console.log('PASS fast execution separated from qualified long pressure; no stale live pressure');
+
+const ratios=live.venueRatios;
+assert.equal(ratios.length,2);
+assert.equal(ratios.find(r=>r.source===a.source).buyPct,20);
+assert.equal(ratios.find(r=>r.source===b.source).sellPct,70);
+assert.ok(Math.abs(ratios.reduce((n,r)=>n+r.weightPct,0)-100)<1e-9);
+assert.equal(goldLiquidityDisplay(gone,live,now+12000,true).venueRatios.length,0);
+assert.equal(goldLiquidityDisplay(live,null,now,false).buyPct,null);
+const olderHistory={...history,asOf:now-9000};
+const older=combineGoldLiquidity({...a,tradeAt:now-5000,executionHistory:olderHistory},null,now,true);
+assert.equal(older.asOf,olderHistory.asOf,'age must include oldest actually used history');
+assert.equal(older.venueRatios[0].historyAt,olderHistory.asOf);
+assert.equal(older.venueRatios[0].historyBuyPct,80);
+console.log('PASS per-venue percentages and weights, conservative history age, stale and closed market isolation');
