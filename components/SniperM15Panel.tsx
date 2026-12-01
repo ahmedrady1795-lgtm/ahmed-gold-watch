@@ -612,7 +612,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
    setWaveQuotes(old=>{
      const rows=old.scope===waveScope?old.rows:[];
      if(rows.length&&at<=rows[rows.length-1].at)return old;
-     return {scope:waveScope,rows:[...rows.slice(-2),{at,price:p}]};
+     return {scope:waveScope,rows:[...rows.slice(-5),{at,price:p}]};
    });
  },[waveScope,now,liveQuote?.sourceTime,liveQuote?.price,liveQuote?.source,marketOpen,providerTransition,historicalOnly,m.sniper.view.priceFresh]);
  const waveEnd=useMemo(()=>detectLiveWaveEnd({now,sourceReady:marketOpen&&Boolean(m.sniper.view.priceFresh)&&!providerTransition&&!historicalOnly,
@@ -634,7 +634,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
  const prewave=useMemo(()=>asset==='GOLD'?assessPrewave({now,price:price??null,
    quoteAt:typeof liveQuote?.sourceTime==='number'?liveQuote.sourceTime:null,
    sourceReady:marketOpen&&Boolean(m.sniper.view.priceFresh)&&!providerTransition&&!historicalOnly,
-   m1:m.candles,quotes:waveQuotes.scope===waveScope?waveQuotes.rows:[],
+   m1:m.candles,quotes:waveQuotes.scope===waveScope?waveQuotes.rows.slice(-3):[],
    flow:combinedGold,priorFlow:prewaveFlows.scope===waveScope?prewaveFlows.prior:null,
    news:contextPacket?.asset===asset?contextPacket.news:null,profile:flowProfile}):null,
  [asset,now,price,liveQuote?.sourceTime,marketOpen,m.sniper.view.priceFresh,providerTransition,historicalOnly,m.candles,waveQuotes,waveScope,combinedGold,prewaveFlows,contextPacket,flowProfile]);
