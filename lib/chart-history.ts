@@ -15,7 +15,7 @@ export function closedChartBars(rows:unknown,periodMs:number,now:number,limit=26
     const time=dateMs(v?.time),open=positive(v?.open),high=positive(v?.high),
       low=positive(v?.low),close=positive(v?.close);
     if(time==null||open==null||high==null||low==null||close==null||
-       time+periodMs>now||time<now-9*86400000||time%periodMs!==0||
+       time+periodMs>now||time<now-(periodMs===3600000?21:9)*86400000||time%periodMs!==0||
        high<Math.max(open,close)||low>Math.min(open,close))continue;
     const real=positive(v?.realVolume),tick=positive(v?.tickVolume),
       vol=real??tick??positive(v?.volume)??0;
@@ -30,7 +30,7 @@ export function chartAssetFromMarket(market:any,now:number){
   const chartHigherFrames={
     m5:closedChartBars(market.c5,300000,now,110),
     m15:closedChartBars(market.c15,900000,now,160),
-    h1:closedChartBars(market.c60,3600000,now,130)
+    h1:closedChartBars(market.c60,3600000,now,340)
   };
   const latest=chartCandles.at(-1);
   return {chartCandles,chartHigherFrames,candleSource:String(market.priceSource??market.source??'unavailable'),
