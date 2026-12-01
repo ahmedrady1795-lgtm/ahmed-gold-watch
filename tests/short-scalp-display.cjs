@@ -19,3 +19,12 @@ const watchM5={...a,setup:{...a.setup,horizon:5,targets:[]},bars:m5bars};
 const observed=shortScalpDisplay(watchM5);assert.equal(observed.ready,true);assert.equal(JSON.stringify(observed.targets),'[101.2]');assert.equal(observed.tradeAuthorized,false);
 assert.equal(shortScalpDisplay({...watchM5,bars:m5bars.map(b=>({...b,high:100.5}))}).ready,false);
 console.log('PASS M5 missing target recovers only confirmed real swing; no invented targets');
+
+const m1Swing=bars.map((b,i)=>({...b,high:i===7?101.2:100.5}));
+const watchM1={...a,setup:{...a.setup,targets:[]},bars:m1Swing};
+const m1Observed=shortScalpDisplay(watchM1);
+assert.equal(m1Observed.ready,true);assert.equal(JSON.stringify(m1Observed.targets),'[101.2]');
+assert.equal(shortScalpDisplay({...watchM1,setup:{...watchM1.setup,issuedAt:t-8*60000}}).ready,false);
+const futureSwing=bars.map((b,i)=>({...b,high:i===13?101.2:100.5}));
+assert.equal(shortScalpDisplay({...watchM1,bars:futureSwing}).ready,false);
+console.log('PASS M1 confirmed swing targets and no unconfirmed right-hand swing');
