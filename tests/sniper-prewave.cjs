@@ -27,3 +27,11 @@ assert.equal(assessPrewave(rev).stage,'WAVE_END');
 assert.equal(assessPrewave({...rev,flow:flip(flow),priorFlow:flip(priorFlow)}).stage,'ABSORPTION_WATCH');
 assert.equal(assessPrewave({...rev,flow:flip(flow),priorFlow:flip(priorFlow)}).side,'WAIT');
 console.log('PASS prebreak, membership, reversal/absorption, freshness, news/profile semantics, symmetric pressure');
+
+const qualified={...flow,persistentBuyPct:80,persistentSourceIds:flow.sources};
+const priorQualified={...qualified,asOf:now-5000};
+const extraVenue={...qualified,historyReady:false,sources:[...flow.sources,'Kraken PAXG/USD proxy']};
+assert.equal(assessPrewave({...a,flow:extraVenue,priorFlow:priorQualified}).stage,'PREBREAK');
+assert.equal(assessPrewave({...a,flow:{...extraVenue,persistentBuyPct:30},priorFlow:priorQualified}).side,'WAIT');
+assert.equal(assessPrewave({...a,flow:{...extraVenue,persistentSourceIds:['Bybit XAUUSDT perpetual','Kraken PAXG/USD proxy']},priorFlow:priorQualified}).side,'WAIT');
+console.log('PASS persistent cohort survives a thin newcomer but not conflicting or replaced history');
