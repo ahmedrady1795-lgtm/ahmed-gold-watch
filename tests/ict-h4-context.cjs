@@ -53,3 +53,9 @@ const lows=[100,99,98,99,100,101,100,101,102,101,100,101,102,103,102,103];
 const swingHours=highs.flatMap((high,i)=>Array.from({length:4},(_,j)=>({time:t+(i*4+j)*H,open:104,close:104,high,low:lows[i]})));
 const lean=analyzeIctH4(swingHours,t+64*H);assert.equal(lean.ready,true);assert.equal(lean.bias,'BUY');assert.equal(lean.biasBasis,'CONFIRMED_SWINGS');assert.equal(lean.tradeAuthorized,false);
 console.log('PASS ICT paired confirmed HH and HL without invented BOS or execution');
+
+const ids=['Bybit XAUUSDT perpetual','OKX XAUUSDT perpetual'];
+const extraFlow={...pressure,historyReady:false,sources:[...ids,'Kraken PAXG/USD proxy'],persistentSourceIds:ids,persistentBuyPct:20};
+assert.equal(assessIctDecision(ctx,{...sale,flow:extraFlow}).side,'SELL');
+assert.equal(assessIctDecision(ctx,{...sale,flow:{...extraFlow,persistentBuyPct:80}}).side,'WAIT');
+console.log('PASS ICT qualified persistent source cohort and opposing long pressure guard');
