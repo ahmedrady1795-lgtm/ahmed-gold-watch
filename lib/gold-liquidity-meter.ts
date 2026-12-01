@@ -45,7 +45,7 @@ export function goldLiquidityMeter(perp:PaxgFlow|null|undefined,token:PaxgFlow|n
 export type GoldCombinedLiquidity={buyPct:number|null;sellPct:number|null;delta:number|null;
  sources:string[];asOf:number|null;state:'BUY'|'SELL'|'BALANCED'|'CONFLICT'|'UNAVAILABLE';
  strongSide:'BUY'|'SELL'|'WAIT';ageSeconds:number|null;detail:string;actionable:false;
- fastBuyPct?:number;coverage?:'PARTIAL'|'MULTI';stableSources?:number;sampleCount?:number;historyReady?:boolean};
+ fastBuyPct?:number;persistentBuyPct?:number;persistentSources?:number;coverage?:'PARTIAL'|'MULTI';stableSources?:number;sampleCount?:number;historyReady?:boolean};
 export function combineGoldLiquidity(perp:PaxgFlow|null|undefined,token:PaxgFlow|null|undefined,now:number,open:boolean):GoldCombinedLiquidity{
  const blank:GoldCombinedLiquidity={buyPct:null,sellPct:null,delta:null,sources:[],asOf:null,
    state:'UNAVAILABLE',strongSide:'WAIT',ageSeconds:null,detail:'لا توجد عينات تنفيذ حديثة',actionable:false};
@@ -54,13 +54,13 @@ export function combineGoldLiquidity(perp:PaxgFlow|null|undefined,token:PaxgFlow
    Number.isSafeInteger(f.observedAt)&&Number.isSafeInteger(f.tradeAt)&&f.tradeAt>0&&
    f.tradeAt<=f.observedAt&&f.observedAt<=now&&now-f.observedAt<=12000&&now-f.tradeAt<=10000&&
    Number.isInteger(f.count)&&f.count>=3&&Number.isFinite(f.tradeDeltaPct)&&Math.abs(f.tradeDeltaPct!)<=100;
- const rows=new Map<string,{source:string;delta:number;raw:number;weight:number;at:number;count:number;stable:boolean}>();
+ const rows=new Map<string,{source:string;delta:number;raw:number;weight:number;at:number;count:number;stable:boolean;historyDelta:number|null}>();
  for(const [packet,allowed,weight] of [[perp,sources.slice(0,3),2],[token,sources.slice(3),1]] as const){
    if(!packet)continue;
    for(const f of [...(packet.venueSamples??[]),packet]){
      if(!eligible(f,allowed))continue;
      const source=f.source!,old=rows.get(source);if(old&&old.at>f.tradeAt)continue;
-     let d=f.tradeDeltaPct!,stabilized=false;
+     let d=f.tradeDeltaPct!,stabilized=false,historyDelta:number|null=null;
      const history=[f.executionHistory,packet.crossFlow?.venues.find(v=>v.source===source)]
        .filter(h=>h&&h.source===source&&Number.isFinite(h.asOf)&&h.asOf<=now&&now-h.asOf<=10000&&Math.abs(h.asOf-f.tradeAt)<=5000&&h.count>=20&&h.spanSeconds>=30&&[h.buy60s,h.sell60s].every(v=>Number.isFinite(v)&&v>=0)&&h.buy60s+h.sell60s>0)
        .sort((a,b)=>b!.asOf-a!.asOf)[0];
@@ -68,10 +68,10 @@ export function combineGoldLiquidity(perp:PaxgFlow|null|undefined,token:PaxgFlow
        Math.abs(history.asOf-f.tradeAt)<=5000&&history.count>=20&&history.spanSeconds>=30&&
        [history.buy60s,history.sell60s].every(v=>Number.isFinite(v)&&v>=0)&&history.buy60s+history.sell60s>0){
        const stable=100*(history.buy60s-history.sell60s)/(history.buy60s+history.sell60s);
-       d=.20*d+.80*stable;stabilized=true;
+       d=.20*d+.80*stable;stabilized=true;historyDelta=stable;
      }
      if(old&&old.at===f.tradeAt&&(old.count>f.count||old.stable&&!stabilized||old.stable===stabilized&&old.count>=f.count))continue;
-     rows.set(source,{source,delta:d,raw:f.tradeDeltaPct!,weight,at:f.tradeAt,count:f.count,stable:stabilized});
+     rows.set(source,{source,delta:d,raw:f.tradeDeltaPct!,weight,at:f.tradeAt,count:f.count,stable:stabilized,historyDelta});
    }
  }
  const v=[...rows.values()];if(!v.length)return blank;
@@ -82,7 +82,10 @@ export function combineGoldLiquidity(perp:PaxgFlow|null|undefined,token:PaxgFlow
  const d=v.reduce((s,r)=>s+r.delta*weightOf(r),0)/total;
  const buy=Math.round((100+d)/2),sell=100-buy;
  const rawDelta=v.reduce((s,r)=>s+r.raw*weightOf(r),0)/total;
- const stableSources=v.filter(r=>r.stable).length;
+ const long=v.filter(r=>r.historyDelta!==null);
+ const stableSources=long.length;
+ const longWeight=long.reduce((s,r)=>s+weightOf(r),0);
+ const persistentBuyPct=long.length>=2&&long.some(r=>r.weight===2)&&longWeight>0?Math.round((100+long.reduce((s,r)=>s+r.historyDelta!*weightOf(r),0)/longWeight)/2):undefined;
  const conflict=v.some(r=>r.count>=8&&r.raw>=35)&&v.some(r=>r.count>=8&&r.raw<=-35);
  const recent=v.filter(r=>now-r.at<=8000&&r.count>=8);
  const buyAgree=recent.filter(r=>r.raw>=25),sellAgree=recent.filter(r=>r.raw<=-25);
@@ -94,7 +97,7 @@ export function combineGoldLiquidity(perp:PaxgFlow|null|undefined,token:PaxgFlow
  return {buyPct:buy,sellPct:sell,delta:Math.round(d),sources:v.map(r=>r.source),asOf,
    state:conflict?'CONFLICT':d>=10?'BUY':d<=-10?'SELL':'BALANCED',strongSide,
    ageSeconds:Math.floor((now-asOf)/1000),actionable:false,
-   fastBuyPct:Math.round((100+rawDelta)/2),coverage:v.length>=2?'MULTI':'PARTIAL',stableSources,
+   fastBuyPct:Math.round((100+rawDelta)/2),persistentBuyPct,persistentSources:long.length,coverage:v.length>=2?'MULTI':'PARTIAL',stableSources,
    sampleCount:v.reduce((sum,r)=>sum+r.count,0),historyReady:stableSources===v.length,
    detail:v.map(r=>r.source+' Δ '+r.raw.toFixed(1)+'%').join(' | ')+
      ' · متوسط نسب التنفيذ (وزن العقود 2 وPAXG 1، مخفّض للعينة الأقل من 20 تنفيذًا؛ 80% سجل 60ث و20% العينة القصيرة عند اكتمال عينة مرصودة كافية) · ليس سيولة XAUUSD العالمية أو تدفق رؤوس الأموال'};
@@ -109,7 +112,7 @@ export function goldLiquidityDisplay(live:GoldCombinedLiquidity,last:GoldCombine
  if(liveSources>=2)return {...live,displayStatus:'LIVE',liveSources};
  if(liveSources===1)return {...live,displayStatus:'PARTIAL',liveSources};
  if(last?.asOf!=null&&last.asOf<=now&&now-last.asOf<=60000&&last.buyPct!=null)
-   return {...last,state:'UNAVAILABLE',strongSide:'WAIT',actionable:false,fastBuyPct:undefined,
+   return {...last,state:'UNAVAILABLE',strongSide:'WAIT',actionable:false,fastBuyPct:undefined,persistentBuyPct:undefined,persistentSources:0,
      ageSeconds:Math.floor((now-last.asOf)/1000),displayStatus:'LAST',liveSources:0,
      detail:'آخر عينة محفوظة، ليست بيانات حية ولا تستخدم في القنص · '+last.detail};
  return {...live,displayStatus:'UNAVAILABLE',liveSources};
