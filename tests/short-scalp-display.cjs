@@ -13,3 +13,9 @@ assert.equal(shortScalpDisplay({...a,quote:{...q,price:100.3}}).ready,false);
 assert.equal(shortScalpDisplay({...a,setup:{...a.setup,targets:[]}}).ready,false);
 assert.equal(shortScalpDisplay({...a,bars:bars.slice(1)}).ready,false);
 console.log('PASS genuine same-source time, delayed and conflicting quotes, short structural target and cost constraints');
+
+const m5bars=bars.map((b,i)=>({...b,time:t-(15-i)*300000,high:i===7?101.2:100.5}));
+const watchM5={...a,setup:{...a.setup,horizon:5,targets:[]},bars:m5bars};
+const observed=shortScalpDisplay(watchM5);assert.equal(observed.ready,true);assert.equal(JSON.stringify(observed.targets),'[101.2]');assert.equal(observed.tradeAuthorized,false);
+assert.equal(shortScalpDisplay({...watchM5,bars:m5bars.map(b=>({...b,high:100.5}))}).ready,false);
+console.log('PASS M5 missing target recovers only confirmed real swing; no invented targets');
