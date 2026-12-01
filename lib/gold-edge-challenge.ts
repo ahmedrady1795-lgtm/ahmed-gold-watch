@@ -5,7 +5,7 @@ import type {GoldCombinedLiquidity} from './gold-liquidity-meter.ts';
 import type {IctDecision} from './ict-h4-context.ts';
 type Side='BUY'|'SELL';
 type Bar={time:number;open:number;high:number;low:number;close:number};
-export type EdgePlan={version:'GOLD_EDGE_V1'|'GOLD_EDGE_V2';issuedAt:number;side:Side|'WAIT';setup:'SWEEP_RECLAIM'|'COMPRESSION_PRESSURE'|'CONTINUATION'|'FLOW_ONLY'|'BITGET_CONFIRM'|'PRESSURE_REVERSAL'|'NONE';baseline:Side|'WAIT';contextBasis:'H4'|'H1'|'NONE';reference:number;atr:number;spread:number|null;reason:string;tradeAuthorized:false};
+export type EdgePlan={version:'GOLD_EDGE_V1'|'GOLD_EDGE_V2'|'GOLD_UNIFIED_V1';issuedAt:number;side:Side|'WAIT';setup:'SWEEP_RECLAIM'|'COMPRESSION_PRESSURE'|'CONTINUATION'|'FLOW_ONLY'|'BITGET_CONFIRM'|'PRESSURE_REVERSAL'|'UNIFIED'|'EXHAUSTION'|'NONE';baseline:Side|'WAIT';contextBasis:'H4'|'H1'|'NONE';reference:number;atr:number;spread:number|null;reason:string;tradeAuthorized:false};
 type Trial={exit:'STOP'|'TARGET'|'TIME';grossR:number;netR:number;ambiguous:boolean};
 export type EdgeResult={status:'SCORED'|'NO_SPREAD'|'GAP'|'NO_SETUP'|'NO_BASELINE';model?:Trial;baseline?:Trial};
 const side=(x:unknown):x is Side=>x==='BUY'||x==='SELL';
@@ -55,7 +55,7 @@ function simulate(s:Side,w:readonly Bar[],risk:number,cost:number):Trial{
  return {exit:'TIME',grossR:gross,netR:gross-cost,ambiguous:false};
 }
 export function settleGoldEdge(p:EdgePlan,target:number,w:readonly Bar[],now:number):EdgeResult|null{
- if((p.version!=='GOLD_EDGE_V1'&&p.version!=='GOLD_EDGE_V2')||p.tradeAuthorized!==false||target-p.issuedAt<1000||target-p.issuedAt>30000||now<target+303000||
+ if((p.version!=='GOLD_EDGE_V1'&&p.version!=='GOLD_EDGE_V2'&&p.version!=='GOLD_UNIFIED_V1')||p.tradeAuthorized!==false||target-p.issuedAt<1000||target-p.issuedAt>30000||now<target+303000||
   w.length!==5||w.some((b,i)=>b.time!==target+i*60000||![b.open,b.high,b.low,b.close].every(v=>Number.isFinite(v)&&v>0)||b.high<Math.max(b.open,b.close)||b.low>Math.min(b.open,b.close))||
   !Number.isFinite(p.atr)||p.atr<=0||!Number.isFinite(p.reference)||p.reference<=0)return null;
  if(!side(p.side))return {status:'NO_SETUP'};
