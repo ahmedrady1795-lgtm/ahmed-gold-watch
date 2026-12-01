@@ -91,7 +91,7 @@ const freshVenue=(v:{flow:PaxgFlow},now:number)=>v.flow.tradeAt<=now&&v.flow.obs
  now-v.flow.tradeAt<=10000&&now-v.flow.observedAt<=12000;
 const slots=[independentFlowSlot(()=>venueSample('bybit'),freshVenue,3000),
  independentFlowSlot(()=>venueSample('binance'),freshVenue,3000),independentFlowSlot(okxSample,freshVenue,5000)];
-const streamHistories={bybit:newVenueHistory(),okx:newVenueHistory()};
+// REST and WebSocket share the same venue trade-ID history, never two votes.
 function streamSample(venue:GoldStreamVenue,now:number){
  const stream=goldStreamSnapshot(venue,now),source=venue==='bybit'?'Bybit XAUUSDT perpetual':'OKX XAUUSDT perpetual';
  const report={status:stream.status,ageMs:stream.ageMs,count:stream.rows.length};
@@ -104,7 +104,7 @@ function streamSample(venue:GoldStreamVenue,now:number){
    asks:frame.levels.filter(l=>l.side==='ASK').map(l=>[l.price,l.qty])}:null;
  const flow={...readPaxgFlow(depth,stream.rows.map((t,i)=>({a:i,T:t.at,p:t.price,q:t.qty,m:!t.buy})),now),source};
  if(flow.side==='UNAVAILABLE')return {report,sample:null};
- const evidence=updateVenueHistory(streamHistories[venue],source,now,stream.rows,observeBook(depth,frame?.at??0,now));
+ const evidence=updateVenueHistory(histories[venue],source,now,stream.rows,observeBook(depth,frame?.at??0,now));
  return {report,sample:{flow,evidence}};
 }
 async function sample():Promise<PaxgFlow>{
@@ -112,9 +112,16 @@ async function sample():Promise<PaxgFlow>{
  // When a streaming tape is ready, REST still warms depth/fallback but
  // cannot delay the available execution tape. Exactly one vote per venue.
  const [ar,b,cr]=by.sample||ok.sample?slots.map(slot=>{void slot.refresh(started);return slot.read(started);}):await collectIndependentFlow(slots);
- const a=by.sample??ar,c=ok.sample??cr;
  const now=Date.now();
- const fresh=[a,b,c].filter((x):x is NonNullable<typeof x>=>Boolean(x&&now-x.flow.tradeAt<=15000&&now-x.flow.observedAt<=12000));
+ // Choose the newest genuinely fresh trade observation. A live socket
+ // does not mean its most recent trade is newer than the REST sample.
+ const choose=(s:typeof by.sample,r:typeof ar)=>[s,r].filter((v):v is NonNullable<typeof v>=>v!==null&&freshVenue(v,now))
+   .sort((x,y)=>y.flow.tradeAt-x.flow.tradeAt||y.flow.count-x.flow.count)[0]??null;
+ const a=choose(by.sample,ar),c=choose(ok.sample,cr);
+ const fresh=[a,b,c].filter((x):x is NonNullable<typeof x>=>Boolean(x&&freshVenue(x,now))).map(x=>{
+   const venue=x.flow.source?.startsWith('Bybit')?'bybit':x.flow.source?.startsWith('OKX')?'okx':'binance';
+   return {...x,evidence:updateVenueHistory(histories[venue],x.flow.source!,now,[],null)};
+ });
  if(now-lastReport>=30000){lastReport=now;console.info('[GOLD-PERP-SOURCES]',JSON.stringify({failures,streams:{bybit:by.report,okx:ok.report},bybit:a?.flow?{count:a.flow.count,tradeAt:a.flow.tradeAt}:null,binance:b?.flow?{count:b.flow.count,tradeAt:b.flow.tradeAt}:null,okx:c?.flow?{count:c.flow.count,tradeAt:c.flow.tradeAt}:null}));}
  const av=a?.evidence,bv=b?.evidence;
  if(av&&bv&&av.mid!=null&&bv.mid!=null&&av.bookAt!=null&&bv.bookAt!=null&&
