@@ -356,15 +356,13 @@ export default function Home(){
     [btcLive,shownBtc,shownBtcAt,chartBtcSource]);
 
   return <main className="shell modern-workspace compact-sniper">
+    <style>{`.qannas-market-strip{display:block!important}.qannas-market-strip:empty{display:none!important}.qannas-market-strip .qannas-meter-card{width:100%;max-width:none;box-sizing:border-box}.sniper-home-head{gap:8px;flex-wrap:wrap}`}</style>
     <a className="skip-link" href="#market-forecast">انتقل إلى خريطة الحركة</a>
     <header className="sniper-home-head">
       <div className="sniper-home-brand">
         <span className="sniper-home-emblem" aria-hidden="true">◎</span>
         <div><strong>القناص <span>QANNAS</span></strong>
           <small>الرسم والسيناريو في شاشة واحدة</small></div>
-      </div>
-      <div className="sniper-2026-edition" aria-label="واجهة القناص 2026">
-        <b>2026</b><small>MARKET INTELLIGENCE</small>
       </div>
       <nav className="sniper-solo-nav" aria-label="التنقل في القناص">
         <a href="/spot" className="workspace-scalp-link">رادار Spot ↗</a>
