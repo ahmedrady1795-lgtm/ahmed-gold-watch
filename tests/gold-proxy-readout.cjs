@@ -67,7 +67,8 @@ const panel=fs.readFileSync('components/SniperM15Panel.tsx','utf8');
 const css=fs.readFileSync('app/qannas-chart-focus.css','utf8');
 assert.match(panel,/observeGoldProxyFlow\(\{/);
 assert.match(panel,/chartSide:liquidityReadout.aheadSide/);
-assert.match(panel,/data-gold-proxy-status=\{goldProxyReadout.status\}/);
+assert.match(panel,/data-gold-proxy-status=\{goldProxyReadout\?\.status\}/);
+assert.match(panel,/qannas-market-strip/);
 assert.match(css,/\.sniper-chart-gold-proxy/);
 console.log('PASS: XAU alternative PAXG book and actual executed tape labeled by Binance/Kraken, stale/conflict safeguards and non-actionable chart display');
 
@@ -160,7 +161,8 @@ assert.equal(combined({...meterFlow,venueSamples:[meterFlow,{...m2,tradeDeltaPct
 assert.equal(combined(meterFlow,null,meterNow+11000,true).buyPct,null);
 assert.equal(combined(meterFlow,null,meterNow,false).sellPct,null);
 assert.equal(combined({...meterFlow,venueSamples:[{...m2,tradeAt:meterNow+1000}]},null,meterNow,true).sources.length,1);
-assert.match(panel,/gold-meter-left/);
+assert.match(panel,/qannas-meter-card/);
+assert.match(css,/\.qannas-meter-card/);
 console.log('PASS normalized four-market gold execution ratios, deduplication, freshness, conflict and no execution authorization');
 
 const frames=[];
