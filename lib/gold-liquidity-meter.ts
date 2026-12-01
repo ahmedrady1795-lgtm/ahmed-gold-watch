@@ -107,6 +107,12 @@ export function combineGoldLiquidity(perp:PaxgFlow|null|undefined,token:PaxgFlow
 }
 
 
+/** Evaluate an accepted packet at no earlier than its browser receipt.
+ * The React page clock can be one tick behind a just-arrived packet.
+ * Never advance the decision clock using an exchange-supplied timestamp. */
+export function goldFlowDisplayClock(now:number,...packets:(PaxgFlow|null|undefined)[]){
+ return packets.reduce((at,p)=>typeof p?.clientReceivedAt==='number'&&Number.isFinite(p.clientReceivedAt)&&p.clientReceivedAt>=now&&p.clientReceivedAt-now<=2000?Math.max(at,p.clientReceivedAt):at,now);
+}
 // Display continuity is separate from live trading evidence.
 export type GoldLiquidityDisplay=GoldCombinedLiquidity&{displayStatus:'LIVE'|'PARTIAL'|'LAST'|'UNAVAILABLE';liveSources:number};
 export function goldLiquidityDisplay(live:GoldCombinedLiquidity,last:GoldCombinedLiquidity|null,now:number,open:boolean):GoldLiquidityDisplay{

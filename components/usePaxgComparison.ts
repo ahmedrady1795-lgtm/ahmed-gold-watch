@@ -15,12 +15,14 @@ export function usePaxgFlow(enabled:boolean,endpoint:'/api/paxg-flow'|'/api/gold
      try{
        const r=await fetch(endpoint,{cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(8000)])});
        const packet=r.ok?await r.json():null;
-       if(!controller.signal.aborted)setFlow(prev=>retainGoldVenueSamples(packet,prev,Date.now()));
-     }catch{if(!controller.signal.aborted)setFlow(prev=>retainGoldVenueSamples(null,prev,Date.now()));}
+       if(!controller.signal.aborted){const receivedAt=Date.now();setFlow(prev=>{const next=retainGoldVenueSamples(packet,prev,receivedAt);return next?{...next,clientReceivedAt:receivedAt}:null;});}
+     }catch{if(!controller.signal.aborted){const receivedAt=Date.now();setFlow(prev=>{const next=retainGoldVenueSamples(null,prev,receivedAt);return next?{...next,clientReceivedAt:receivedAt}:null;});}}
      finally{busy=false;}
    }
-   void poll();const id=setInterval(poll,endpoint==='/api/gold-perp-flow'?3000:5000);
-   return()=>{clearInterval(id);controller.abort();};
+   const visible=()=>{if(!document.hidden)void poll();};
+   document.addEventListener('visibilitychange',visible);
+   void poll();const id=setInterval(poll,endpoint==='/api/gold-perp-flow'?2000:4000);
+   return()=>{clearInterval(id);document.removeEventListener('visibilitychange',visible);controller.abort();};
  },[enabled,endpoint]);
  return flow;
 }

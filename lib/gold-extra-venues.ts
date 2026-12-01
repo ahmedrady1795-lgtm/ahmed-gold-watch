@@ -42,9 +42,9 @@ export function extraGoldReading(source:ExtraGoldVenue,sample:ExtraGoldSample|nu
 }
 async function refresh(s:Slot,now:number){
  if(s.pending||now<s.next)return;
- s.pending=true;s.next=now+5000;
+ s.pending=true;s.next=now+(s.source==='Bitget XAU'?3000:5000);
  try{
-   const r=await fetch(s.url,{cache:'no-store',signal:AbortSignal.timeout(3500),headers:{Accept:'application/json','X-Gate-Size-Decimal':'1'}});
+   const r=await fetch(s.url,{cache:'no-store',signal:AbortSignal.timeout(4500),headers:{Accept:'application/json','X-Gate-Size-Decimal':'1'}});
    if(!r.ok){
      const delay=Number(r.headers.get('retry-after'));
      s.next=Date.now()+Math.max(60000,Number.isFinite(delay)&&delay>0?delay*1000:0);
@@ -53,7 +53,7 @@ async function refresh(s:Slot,now:number){
    const raw=await r.json(),sample=parseExtraGoldTape(s.source,raw,Date.now());
    if(sample){if(!s.sample||sample.at>=s.sample.at)s.sample=sample;s.error=null;}
    else{s.error='NO_FRESH_QUALIFIED_TRADES';if(!Array.isArray(raw)&&raw?.code!=='00000')s.next=Date.now()+60000;}
- }catch(e){s.error=e instanceof Error?e.message:'FETCH_FAILED';s.next=Math.max(s.next,Date.now()+15000);}
+ }catch(e){s.error=e instanceof Error?e.message:'FETCH_FAILED';s.next=Math.max(s.next,Date.now()+5000);}
  finally{s.pending=false;}
 }
 // Candidate polling is independent: never block the working venue response.

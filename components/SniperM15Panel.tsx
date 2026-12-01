@@ -22,7 +22,7 @@ import {buildM15HuntPreview} from '../lib/sniper-m15-hunt-preview';
 import {detectLiquidityMagnets} from '../lib/sniper-liquidity-magnets';
 import {fuseLocalSniper} from '../lib/sniper-local-fusion';
 import {localCandleMl} from '../lib/local-candle-ml';
-import {goldSignalConflict,goldLiquidityMeter,combineGoldLiquidity,goldLiquidityDisplay,restoreGoldLiquidityDisplay,GOLD_LIQUIDITY_SOURCE_COUNT,GOLD_LIQUIDITY_SOURCES,type GoldCombinedLiquidity} from '../lib/gold-liquidity-meter';
+import {goldSignalConflict,goldLiquidityMeter,combineGoldLiquidity,goldLiquidityDisplay,goldFlowDisplayClock,restoreGoldLiquidityDisplay,GOLD_LIQUIDITY_SOURCE_COUNT,GOLD_LIQUIDITY_SOURCES,type GoldCombinedLiquidity} from '../lib/gold-liquidity-meter';
 import {GoldDepthHeatmap} from './GoldDepthHeatmap';
 import {useBtcCrossFlow} from './useBtcCrossFlow';
 import {reviewEarlyFailures} from '../lib/sniper-movement-proof';
@@ -592,7 +592,9 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
  const localMl=useMemo(()=>localCandleMl(asset+':'+String(x?.candleSource||''),m.candles,now,
    marketOpen&&m.historyFresh&&m.sniper.view.priceFresh&&!providerTransition&&Boolean(x?.candleSource)),
    [asset,x?.candleSource,m.candles,now,marketOpen,m.historyFresh,m.sniper.view.priceFresh,providerTransition]);
+ const flowDisplayNow=goldFlowDisplayClock(now,goldPerp,paxg);
  const combinedGold=useMemo(()=>combineGoldLiquidity(goldPerp,paxg,now,asset==='GOLD'&&marketOpen),[goldPerp,paxg,now,asset,marketOpen]);
+ const displayLiveGold=useMemo(()=>combineGoldLiquidity(goldPerp,paxg,flowDisplayNow,asset==='GOLD'&&marketOpen),[goldPerp,paxg,flowDisplayNow,asset,marketOpen]);
  const ictDecision=useMemo(()=>assessIctDecision(analyzeIctH4(x?.chartHigherFrames?.h1,now),{now,price:price??null,quoteAt:typeof liveQuote?.sourceTime==='number'?liveQuote.sourceTime:null,sourceReady:marketOpen&&Boolean(m.sniper.view.priceFresh)&&!providerTransition&&!historicalOnly,m1:m.candles,m5:x?.chartHigherFrames?.m5,flow:asset==='GOLD'?combinedGold:null}),[x?.chartHigherFrames?.h1,x?.chartHigherFrames?.m5,now,price,liveQuote?.sourceTime,marketOpen,m.sniper.view.priceFresh,providerTransition,historicalOnly,m.candles,asset,combinedGold]);
  const [lastGoldLiquidity,setLastGoldLiquidity]=useState<GoldCombinedLiquidity|null>(null);
  useEffect(()=>{
@@ -601,11 +603,11 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
    }catch{}
  },[]);
  useEffect(()=>{
-   if(asset!=='GOLD'||!marketOpen||combinedGold.asOf==null||combinedGold.buyPct==null||!combinedGold.sources.length)return;
-   setLastGoldLiquidity(old=>old&&old.asOf===combinedGold.asOf&&old.buyPct===combinedGold.buyPct?old:combinedGold);
-   try{localStorage.setItem('qannas-gold-last-display-v1',JSON.stringify({asOf:combinedGold.asOf,buyPct:combinedGold.buyPct,sellPct:combinedGold.sellPct}));}catch{}
- },[asset,marketOpen,combinedGold]);
- const displayedGold=goldLiquidityDisplay(combinedGold,lastGoldLiquidity,now,asset==='GOLD'&&marketOpen);
+   if(asset!=='GOLD'||!marketOpen||displayLiveGold.asOf==null||displayLiveGold.buyPct==null||!displayLiveGold.sources.length)return;
+   setLastGoldLiquidity(old=>old&&old.asOf===displayLiveGold.asOf&&old.buyPct===displayLiveGold.buyPct?old:displayLiveGold);
+   try{localStorage.setItem('qannas-gold-last-display-v1',JSON.stringify({asOf:displayLiveGold.asOf,buyPct:displayLiveGold.buyPct,sellPct:displayLiveGold.sellPct}));}catch{}
+ },[asset,marketOpen,displayLiveGold]);
+ const displayedGold=goldLiquidityDisplay(displayLiveGold,lastGoldLiquidity,flowDisplayNow,asset==='GOLD'&&marketOpen);
  const waveScope=[asset,x?.candleSource,liveQuote?.source].join(':');
  const [waveQuotes,setWaveQuotes]=useState<{scope:string;rows:{at:number;price:number}[]}>({scope:'',rows:[]});
  useEffect(()=>{
@@ -1572,7 +1574,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
      data-gold-proxy-status={goldProxyReadout?.status} data-gold-perp-status={goldPerpReadout?.status}
      data-meter-state={displayedGold.state} title={displayedGold.detail}>
      <div className="gold-liquidity-meter qannas-compact-flow" data-meter-state={displayedGold.state}>
-       <div className="qannas-flow-head"><b className="gold-meter-label">السيولة</b><small title="عدد مصادر التنفيذ الحديثة من المصادر الموصولة">{displayedGold.liveSources}/{GOLD_LIQUIDITY_SOURCE_COUNT} · {displayedGold.ageSeconds!=null?displayedGold.ageSeconds+'ث':'—'}{displayedGold.displayStatus==='LAST'?' · آخر قراءة':displayedGold.state==='CONFLICT'?' · ⚠':displayedGold.liveSources>0?' · LIVE':''}</small></div>
+       <div className="qannas-flow-head"><b className="gold-meter-label">السيولة</b><small title="عدد مصادر التنفيذ الحديثة من المصادر الموصولة">{displayedGold.liveSources}/{GOLD_LIQUIDITY_SOURCE_COUNT} · {displayedGold.ageSeconds!=null?displayedGold.ageSeconds+'ث':'—'}{displayedGold.displayStatus==='LAST'?' · آخر قراءة':displayedGold.state==='CONFLICT'?' · ⚠':displayedGold.liveSources===1?' · جزئي':displayedGold.liveSources>1?' · LIVE':''}</small></div>
        <div className="qannas-flow-numbers" data-stale={displayedGold.displayStatus==='LAST'}>
          <b>شراء {displayedGold.buyPct!=null?displayedGold.buyPct+'%':'—'}</b>
          <b>بيع {displayedGold.sellPct!=null?displayedGold.sellPct+'%':'—'}</b>

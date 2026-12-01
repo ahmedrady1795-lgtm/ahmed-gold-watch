@@ -79,3 +79,13 @@ const {restoreGoldLiquidityDisplay}=load('lib/gold-liquidity-meter.ts');
 const restored=restoreGoldLiquidityDisplay({asOf:live.asOf,buyPct:live.buyPct,sellPct:live.sellPct,strongSide:'BUY',sources:['forged']},now+86400000);
 assert.equal(restored.strongSide,'WAIT');assert.equal(restored.sources.length,0);assert.equal(goldLiquidityDisplay(gone,restored,now+86400000,true).buyPct,live.buyPct);assert.equal(restoreGoldLiquidityDisplay({asOf:now+1,buyPct:80,sellPct:20},now),null);assert.equal(restoreGoldLiquidityDisplay({asOf:now,buyPct:90,sellPct:90},now),null);
 console.log('PASS persistent last-known display across outage, market close and reload; no live authorization');
+
+const {goldFlowDisplayClock}=load('lib/gold-liquidity-meter.ts');
+const justReceived={...a,observedAt:now+400,tradeAt:now+200,clientReceivedAt:now+500};
+assert.equal(combineGoldLiquidity(justReceived,null,now,true).buyPct,null,'decision clock must reject future samples');
+assert.equal(goldFlowDisplayClock(now,justReceived),now+500);
+assert.equal(combineGoldLiquidity(justReceived,null,goldFlowDisplayClock(now,justReceived),true).buyPct,20);
+assert.equal(goldFlowDisplayClock(now,{...a,clientReceivedAt:now+30000}),now);
+assert.equal(goldFlowDisplayClock(now,{...a,observedAt:now+1000}),now);
+assert.equal(goldFlowDisplayClock(now+12000,justReceived),now+12000);
+console.log('PASS receipt-clock alignment for display only, no future-timestamp authorization');

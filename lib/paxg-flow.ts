@@ -1,6 +1,8 @@
 import type {GoldCrossFlow,VenueEvidence} from './gold-flow-history';
 export type PaxgSide='BUY'|'SELL'|'NEUTRAL'|'UNAVAILABLE';
 export type PaxgFlow={side:PaxgSide;observedAt:number;tradeAt:number;count:number;source?:string;
+  /** Local receipt clock, assigned only by the browser after validation. */
+  clientReceivedAt?:number;
   /** Actual token-exchange PAXG depth and executed-tape imbalance, never XAUUSD broker orders. */
   depthImbalancePct?:number;tradeDeltaPct?:number;
   buyVolume?:number;sellVolume?:number;deltaVolume?:number;

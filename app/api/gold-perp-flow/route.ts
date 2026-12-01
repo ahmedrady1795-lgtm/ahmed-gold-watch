@@ -106,8 +106,25 @@ function streamSample(venue:GoldStreamVenue,now:number){
  const evidence=updateVenueHistory(histories[venue],source,now,stream.rows,observeBook(depth,frame?.at??0,now));
  return {report,sample:{flow,evidence}};
 }
+// Maintain the public feed while a real consumer is active, independent of
+// HTTP request arrival jitter. Existing per-venue cooldown and single-flight
+// slots still cap REST traffic; the timer stops after the reader lease expires.
+let flowLeaseAt=0,flowPump:ReturnType<typeof setInterval>|null=null;
+function touchFlowPump(now:number){
+ flowLeaseAt=now;
+ if(flowPump)return;
+ flowPump=setInterval(()=>{
+   const at=Date.now();
+   if(at-flowLeaseAt>45000){if(flowPump)clearInterval(flowPump);flowPump=null;return;}
+   streamSample('bybit',at);streamSample('okx',at);
+   for(const slot of slots)void slot.refresh(at);
+   sampleExtraGoldVenues(at);
+ },2000);
+ flowPump.unref?.();
+}
 async function sample():Promise<PaxgFlow>{
- const started=Date.now(),by=streamSample('bybit',started),ok=streamSample('okx',started);
+ const started=Date.now();touchFlowPump(started);
+ const by=streamSample('bybit',started),ok=streamSample('okx',started);
  const researchSources=sampleExtraGoldVenues(started);
  // When a streaming tape is ready, REST still warms depth/fallback but
  // cannot delay the available execution tape. Exactly one vote per venue.
