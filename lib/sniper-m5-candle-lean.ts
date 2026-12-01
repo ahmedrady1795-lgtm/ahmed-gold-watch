@@ -242,22 +242,25 @@ export function detectLiveWaveEnd(input:{now:number;sourceReady:boolean;m1:unkno
  if(leg.length!==8||leg.some((b,i)=>i>0&&b.time-leg[i-1].time!==60000))return null;
  const end=leg[7].time+60000;
  if(now-end>=60000)return null;
- const q=input.quotes.slice(-3);
- if(q.length!==3||q.some((p,i)=>!Number.isFinite(p.at)||!Number.isFinite(p.price)||
+ const q=input.quotes.slice(-6).filter(p=>p.at>=end);
+ if(q.length<3||q.some((p,i)=>!Number.isFinite(p.at)||!Number.isFinite(p.price)||
    p.price<=0||p.at<end||p.at>now||(i>0&&(p.at<=q[i-1].at||p.at-q[i-1].at>10000)))||
-   now-q[2].at>10000)return null;
+   now-q[q.length-1].at>10000)return null;
  const ranges=leg.map(b=>b.high-b.low).sort((a,b)=>a-b);
  const atr=(ranges[3]+ranges[4])/2;
- if(!(atr>0)||atr>q[2].price*.03)return null;
+ if(!(atr>0)||atr>q[q.length-1].price*.03)return null;
  const high=Math.max(...leg.map(b=>b.high)),low=Math.min(...leg.map(b=>b.low));
  const travel=leg[7].close-leg[0].open;
- const [approach,probe,reclaim]=q;
- const pad=atr*.08;
- const upper=travel>=atr*1.6&&approach.price<=high&&probe.price>high+pad&&
-   reclaim.price<high-pad&&reclaim.price>=high-atr*.65;
- const lower=travel<=-atr*1.6&&approach.price>=low&&probe.price<low-pad&&
-   reclaim.price>low+pad&&reclaim.price<=low+atr*.65;
+ const reclaim=q[q.length-1],pad=atr*.08;
+ // Find an actually observed probe with an earlier approach, then require
+ // the latest quote to remain inside the rejection band. Extra ticks do
+ // not erase a valid warning, and a new extreme invalidates it.
+ const before=q.slice(0,-1);
+ const upperProbe=before.reduce((best,i,k)=>k>0&&before.slice(0,k).some(p=>p.price<=high)&&i.price>high+pad&&(!best||i.price>best.price)?i:best,null as {at:number;price:number}|null);
+ const lowerProbe=before.reduce((best,i,k)=>k>0&&before.slice(0,k).some(p=>p.price>=low)&&i.price<low-pad&&(!best||i.price<best.price)?i:best,null as {at:number;price:number}|null);
+ const upper=travel>=atr*1.6&&upperProbe!==null&&reclaim.price<high-pad&&reclaim.price>=high-atr*.65;
+ const lower=travel<=-atr*1.6&&lowerProbe!==null&&reclaim.price>low+pad&&reclaim.price<=low+atr*.65;
  if(upper===lower)return null;
- return {side:upper?'SELL':'BUY',at:reclaim.at,level:probe.price,
+ return {side:upper?'SELL':'BUY',at:reclaim.at,level:(upper?upperProbe:lowerProbe)!.price,
    reason:upper?'رفض قمة بثلاث قراءات حية؛ احتمال نهاية الصعود':'رفض قاع بثلاث قراءات حية؛ احتمال نهاية الهبوط'};
 }
