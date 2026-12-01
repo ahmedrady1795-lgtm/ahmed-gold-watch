@@ -47,3 +47,9 @@ assert.equal(assessIctDecision(ctx,correction).mode,'CORRECTION');
 assert.equal(assessIctDecision(ctx,correction).h4,'SELL');
 assert.equal(assessIctDecision(ctx,correction).tradeAuthorized,false);
 console.log('PASS: aligned rejection, countertrend correction, stale quote, missing bars and flow conflict');
+
+const highs=[105,106,110,106,105,106,112,108,106,106,107,108,109,110,111,112];
+const lows=[100,99,98,99,100,101,100,101,102,101,100,101,102,103,102,103];
+const swingHours=highs.flatMap((high,i)=>Array.from({length:4},(_,j)=>({time:t+(i*4+j)*H,open:104,close:104,high,low:lows[i]})));
+const lean=analyzeIctH4(swingHours,t+64*H);assert.equal(lean.ready,true);assert.equal(lean.bias,'BUY');assert.equal(lean.biasBasis,'CONFIRMED_SWINGS');assert.equal(lean.tradeAuthorized,false);
+console.log('PASS ICT paired confirmed HH and HL without invented BOS or execution');
