@@ -1,13 +1,7 @@
 'use client';
 import type {shortScalpDisplay,liveQuoteStatus} from '../lib/short-scalp-display';
 const n=(v:number|null|undefined)=>v!=null&&Number.isFinite(v)?v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';
-export function LivePriceStrip({quote}:{quote:ReturnType<typeof liveQuoteStatus>}){
- return <div className="qannas-live-price" data-live={quote.ready}>
-   <div><small>السعر {quote.ready?'اللحظي':'المرجعي'}</small><strong dir="ltr">{n(quote.price)}</strong></div>
-   <div><b className="qannas-live-badge">{quote.ready?'LIVE':'غير حي'}</b><small>{quote.ageMs!=null&&quote.ageMs>=0?Math.floor(quote.ageMs/1000)+' ث':'—'}</small></div>
-   <small className="qannas-price-source" title={quote.reason}>{quote.source||'المصدر غير متاح'} · {quote.reason}</small>
- </div>;
-}
+export function LivePriceStrip(_props:{quote:ReturnType<typeof liveQuoteStatus>}){return null;}
 export default function ShortScalpStrip({plan}:{plan:ReturnType<typeof shortScalpDisplay>}){
  return <section className="qannas-short-scalp" aria-label="فرص السكالب القصيرة" dir="rtl">
   <header><b>فرص السكالب القصيرة</b><small>M1 / M5 · مشروطة</small></header>
