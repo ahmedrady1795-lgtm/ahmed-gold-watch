@@ -28,3 +28,9 @@ assert.match(ui,/\.\.\.\(data\|\|\{\}\)/,'existing AI recommendations are retain
 assert.match(endpoint,/getGoldChartMarket\(\),getBtcMarket\(\)/,'chart feed is independent of AI');
 assert.doesNotMatch(endpoint,/getAiSnapshot\(|fetch\([^\n]*\/api\/ai-analysis/,'no calls to the heavy AI in the candle endpoint');
 console.log('PASS: independently available real closed candles, chart and AI remain safely separate');
+
+const hour=3600000,cut=Math.floor(now/hour)*hour;
+const longHours=Array.from({length:340},(_,i)=>({...valid,time:cut-(340-i)*hour}));
+assert.equal(chartAssetFromMarket({...market,c60:longHours},now).chartHigherFrames.h1.length,340);
+assert.equal(closedChartBars([{...valid,time:slot-15*86400000}],60000,now).length,0);
+console.log('PASS expanded real H1 structure history without extending M1 stale window');
