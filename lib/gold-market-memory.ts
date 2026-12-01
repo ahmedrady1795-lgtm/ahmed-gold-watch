@@ -5,6 +5,8 @@ import {acceptGoldPulse} from './gold-tick-quality.ts';
 import {goldQuoteMatchesCandles} from './gold-preparation-lead.ts';
 import type {GoldCombinedLiquidity} from './gold-liquidity-meter.ts';
 import {captureGoldEdge,settleGoldEdge,goldEdgeReport,type EdgePlan,type EdgeResult} from './gold-edge-challenge.ts';
+import {captureGoldVariants,settleGoldVariants,goldVariantReport,type Variant} from './gold-edge-variants.ts';
+import type {ExtraGoldReading} from './gold-extra-venues.ts';
 type Bar={time:number;open:number;high:number;low:number;close:number};
 type Side='BUY'|'SELL'|'FLAT';
 export type MarketMemoryRow={
@@ -12,7 +14,7 @@ export type MarketMemoryRow={
  regime:GoldRegime;baseline:OpeningSide;trend:OpeningSide;atr:number;
  flowAt:number|null;flowDelta:number|null;fastDelta:number|null;flowSources:number;flowSide:OpeningSide;
  ictShadow?:IctDecision;
- edgePlan?:EdgePlan;edgeResult?:EdgeResult;
+ edgePlan?:EdgePlan;edgeResult?:EdgeResult;edgeVariants?:Variant[];
  prewave?:PrewaveDecision;
  compressionShadow?:{version:'COMPRESSION_CHALLENGER_V1';side:'BUY'|'SELL';basis:'PERSISTENT_PROXY'|'INVERSE_BODY';issuedAt:number};
  session:string;outcome:'PENDING'|'UNKNOWN'|'SETTLED';settledAt?:number;
@@ -51,7 +53,7 @@ export function prewaveObservedQuotes(previous:readonly any[],quote:any,now:numb
      {at:v.sourceTime,price:v.price}:{at:NaN,price:NaN};
  });
 }
-export function captureMarketMemory(now:number,source:string,raw:unknown,quote:any,flow:GoldCombinedLiquidity,frames?:{h1?:unknown;m5?:unknown},pre?:{quotes:readonly any[];priorFlow?:PrewaveFlow|null;news?:any}):MarketMemoryRow|null{
+export function captureMarketMemory(now:number,source:string,raw:unknown,quote:any,flow:GoldCombinedLiquidity,frames?:{h1?:unknown;m5?:unknown},pre?:{quotes:readonly any[];priorFlow?:PrewaveFlow|null;news?:any;extras?:readonly ExtraGoldReading[]}):MarketMemoryRow|null{
  const target=(Math.floor(now/300000)+1)*300000;
  if(target-now>30000||target-now<1000||!goldQuoteMatchesCandles(quote?.source,source))return null;
  const tick=acceptGoldPulse(quote,now);
@@ -83,7 +85,8 @@ export function captureMarketMemory(now:number,source:string,raw:unknown,quote:a
  const prewave=pre?assessPrewave({now,price:tick.price,quoteAt:tick.sourceTime,sourceReady:true,m1:raw,quotes,flow,priorFlow:pre.priorFlow,news:pre.news}):undefined;
  const spread=tick.bid!=null&&tick.ask!=null&&tick.ask>tick.bid?tick.ask-tick.bid:null;
  const edgePlan=captureGoldEdge({now,target,bars,mid:tick.price,atr,spread,baseline:r.baseline,flow,ict:ictShadow,ictStructureReady:ictContext?.ready===true});
- return {target,observedAt:now,source,quoteAt:tick.sourceTime,mid:tick.price,edgePlan,
+ const edgeVariants=captureGoldVariants({now,target,bars,mid:tick.price,atr,spread,baseline:r.baseline,flow,ict:ictShadow,ictStructureReady:ictContext?.ready===true,extras:pre?.extras,priorFlow:pre?.priorFlow});
+ return {target,observedAt:now,source,quoteAt:tick.sourceTime,mid:tick.price,edgePlan,edgeVariants,
    ...(prewave?{prewave}:{}),
    ...(ictShadow?{ictShadow}:{}),
    ...(compressionShadow?{compressionShadow}:{}),
@@ -109,7 +112,7 @@ export function settleMarketMemory(rows:readonly MarketMemoryRow[],now:number,so
      if(up||down){firstThreshold=up&&down?'AMBIGUOUS':up?'BUY':'SELL';firstMinute=i+1;break;}
    }
    const edgeResult=r.edgePlan?settleGoldEdge(r.edgePlan,r.target,w,now):null;
-   return {...r,outcome:'SETTLED',settledAt:now,open,close,high,low,...(edgeResult?{edgeResult}:{}),
+   return {...r,outcome:'SETTLED',settledAt:now,open,close,high,low,...(edgeResult?{edgeResult}:{}),...(r.edgeVariants?{edgeVariants:settleGoldVariants(r.edgeVariants,r.target,w,now)}:{}),
      direction:close>open?'BUY':close<open?'SELL':'FLAT',moveAtr:(close-open)/r.atr,
      buyReachAtr:(high-open)/r.atr,sellReachAtr:(open-low)/r.atr,firstThreshold,firstMinute};
  });
@@ -139,7 +142,8 @@ function mergeMemoryForSources(now:number,sources:readonly string[],...inputs:un
        if(prior.outcome!=='PENDING'||r.outcome==='PENDING'||prior.observedAt!==r.observedAt||prior.mid!==r.mid||prior.atr!==r.atr)continue;
        map.set(key,{...prior,outcome:r.outcome,settledAt:r.settledAt,open:r.open,close:r.close,high:r.high,low:r.low,
        direction:r.direction,moveAtr:r.moveAtr,buyReachAtr:r.buyReachAtr,sellReachAtr:r.sellReachAtr,firstThreshold:r.firstThreshold,firstMinute:r.firstMinute,
-         ...(prior.edgePlan&&r.edgePlan&&JSON.stringify(prior.edgePlan)===JSON.stringify(r.edgePlan)&&r.edgeResult?{edgeResult:r.edgeResult}:{})});
+         ...(prior.edgePlan&&r.edgePlan&&JSON.stringify(prior.edgePlan)===JSON.stringify(r.edgePlan)&&r.edgeResult?{edgeResult:r.edgeResult}:{}),
+         ...(prior.edgeVariants?{edgeVariants:prior.edgeVariants.map(v=>{const x=r.edgeVariants?.find(q=>q.name===v.name&&JSON.stringify(q.plan)===JSON.stringify(v.plan));return x?.result?{...v,result:x.result}:v;})}:{})});
      }else map.set(key,r);
    }
  }
@@ -225,7 +229,7 @@ export function marketMemoryReport(rows:readonly MarketMemoryRow[]){
    const rs=all.filter(r=>r.outcome==='SETTLED'),strong=rs.filter(r=>Math.abs(r.moveAtr??0)>=1);
    return {key,n:rs.length,strong:strong.length,strongUp:strong.filter(r=>r.direction==='BUY').length,
    strongDown:strong.filter(r=>r.direction==='SELL').length,flowCovered:rs.filter(r=>r.flowSources>=2).length};
- }),compressionShadow:compressionShadowReport(rows),ictShadow:ictShadowReport(rows),prewave:prewaveReport(rows),edgeChallenge:goldEdgeReport(rows),scope:'FORWARD_RESEARCH_NO_TRADE_PROFIT'};
+ }),compressionShadow:compressionShadowReport(rows),ictShadow:ictShadowReport(rows),prewave:prewaveReport(rows),edgeChallenge:goldEdgeReport(rows),edgeVariants:goldVariantReport(rows),scope:'FORWARD_RESEARCH_NO_TRADE_PROFIT'};
 }
 
 export function mergeMarketMemory(now:number,...inputs:unknown[]){return mergeMemoryForSources(now,['Biquote · MT5 XAUUSD candles','Deriv · XAUUSD'],...inputs);}
