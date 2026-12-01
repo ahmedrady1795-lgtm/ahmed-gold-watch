@@ -32,7 +32,7 @@ export default function IctH4Chart({hours,now,asset,source,decision}:{hours:unkn
  const lastX=px(rows.length-1),lastPrice=s.price!;
  const labels:{price:number;label:string;ink:string;priority:number;dash?:string}[]=[
    {price:lastPrice,label:'CLOSE',ink:'#aab4c4',priority:10,dash:'2 5'},
-   ...(sc?[{price:sc.invalidation,label:'INVALID / SL REF',ink:color(sc.entry.side),priority:9,dash:'7 5'},...sc.targets.map((l,i)=>({price:l.price,label:'TP'+(i+1),ink:color(sc.entry.side),priority:8,dash:'4 5'}))]:[]),
+   ...(sc?[{price:sc.invalidation,label:'INVALID',ink:color(sc.entry.side),priority:9,dash:'7 5'},...sc.targets.map((l,i)=>({price:l.price,label:'TP'+(i+1),ink:color(sc.entry.side),priority:8,dash:'4 5'}))]:[]),
    ...liquidity.map(l=>({price:l.price,label:l.label,ink:l.label.includes('SSL')||l.label.includes('L')?'#36c5b6':'#ef646c',priority:5,dash:'3 5'})),
    ...(s.fib?[{price:(s.fib.low+s.fib.high)/2,label:'EQ 50%',ink:'#c8ad70',priority:3,dash:'4 5'}]:[])
  ];
@@ -59,12 +59,12 @@ export default function IctH4Chart({hours,now,asset,source,decision}:{hours:unkn
      {Array.from({length:7},(_,i)=>{const v=low+(high-low)*i/6;return <g key={i}><line x1={L} x2={R} y1={py(v)} y2={py(v)} stroke="#262c39"/><text x={R+8} y={py(v)-5} fill="#768194" fontSize="10">{fmt(v)}</text></g>})}
      {rows.map((b,i)=>{const step=Math.max(1,Math.ceil(rows.length/7));return i%step===0?<g key={b.time}><line x1={px(i)} x2={px(i)} y1={T} y2={B} stroke="#252b37"/><text x={px(i)} y={B+18} textAnchor="middle" fill="#8b96a8" fontSize="11">{date(b.time)}</text></g>:null;})}
      <g clipPath={'url(#'+uid+'clip)'}>
-       {zones.map(z=>{const ink=color(z.side),selected=sc?.entry===z,y=zoneY(z.high),zx=xAt(z.at-14400000)??L;return <g key={z.frame+z.kind+z.side+z.at}>
-         <rect x={Math.min(zx,split)} y={py(z.high)} width={R-Math.min(zx,split)} height={Math.max(1,py(z.low)-py(z.high))} fill={ink} fillOpacity={selected?.16:.075} stroke={ink} strokeOpacity={selected?.85:.35}/>
+       {zones.map(z=>{const ink=color(z.side),selected=sc?.entry===z,y=zoneY(z.high),start=rows.findIndex(b=>b.time>=z.at),zx=z.at<=rows[0].time?L:start<0?split:px(start);return <g key={z.frame+z.kind+z.side+z.at}>
+         <rect x={Math.min(zx,split)} y={py(z.high)} width={R-Math.min(zx,split)} height={Math.max(1,py(z.low)-py(z.high))} fill={ink} fillOpacity={selected ? .16 : .075} stroke={ink} strokeOpacity={selected ? .85 : .35}/>
          <title>{z.frame+' '+z.kind+' '+fmt(z.low)+' – '+fmt(z.high)+(z.touched?' · tested':' · untested')}</title>
          {y!==null&&<text x={R-6} y={y} textAnchor="end" fill={ink} fontSize={selected?13:11} fontWeight={selected?800:600} stroke="#141722" strokeWidth="3" paintOrder="stroke">{selected?(z.side==='SELL'?'SELL ZONE':'BUY ZONE'):z.frame+' '+(z.side==='SELL'?'BEARISH ':'BULLISH ')+z.kind} {fmt(z.low)}–{fmt(z.high)}</text>}
        </g>})}
-       {labels.map((v,i)=><line key={i} x1={v.label==='CLOSE'?lastX:L} x2={R} y1={py(v.price)} y2={py(v.price)} stroke={v.ink} strokeOpacity={v.priority>=8?.8:.45} strokeDasharray={v.dash}/>)}
+       {labels.map((v,i)=><line key={i} x1={v.label==='CLOSE'?lastX:L} x2={R} y1={py(v.price)} y2={py(v.price)} stroke={v.ink} strokeOpacity={v.priority>=8 ? .8 : .45} strokeDasharray={v.dash}/>)}
        {rows.map((b,i)=>{const ink=color(b.close>=b.open?'BUY':'SELL');return <g key={b.time}><line x1={px(i)} x2={px(i)} y1={py(b.high)} y2={py(b.low)} stroke={ink}/><rect x={px(i)-bw/2} y={py(Math.max(b.open,b.close))} width={bw} height={Math.max(.7,Math.abs(py(b.open)-py(b.close)))} fill={ink}/></g>})}
        {pivots.length>1&&<polyline points={pivots.map(p=>[xAt(p.time),py(p.price)].join(',')).join(' ')} fill="none" stroke="#c7cdd5" strokeOpacity=".8" strokeWidth="1.4"/>}
        {pivots.map(p=><g key={p.kind+p.time}><circle cx={xAt(p.time)!} cy={py(p.price)} r="2.6" fill="#e5e8ef"/><text x={xAt(p.time)!} y={py(p.price)+(p.kind==='HIGH'?-9:14)} fill="#e5e8ef" textAnchor="middle" fontSize="11" fontWeight="700" stroke="#141722" strokeWidth="2" paintOrder="stroke">{p.label}</text><title>Confirmed {new Date(p.at).toISOString()}</title></g>)}
@@ -78,7 +78,7 @@ export default function IctH4Chart({hours,now,asset,source,decision}:{hours:unkn
          {reaction&&rebound&&<line x1={targetX} y1={py(lastTarget)} x2={reboundX} y2={py(rebound.price)} stroke={color(reaction.side)} strokeWidth="2.4" strokeDasharray="9 6" markerEnd={'url(#'+uid+reaction.side+')'}/>}
        </>}
      </g>
-     {axis.map(v=><g key={v.label+v.price}><path d={`M${R} ${py(v.price)} L${R+5} ${v.y} L${R+9} ${v.y}`} stroke={v.ink} fill="none" strokeWidth=".8"/><rect x={R+9} y={v.y-8} width={W-R-12} height="16" rx="2" fill={v.ink} fillOpacity={v.priority>=8?.88:.22}/><text x={R+13} y={v.y+3.8} fill={v.priority>=8?'#141722':v.ink} fontSize="10" fontWeight="800">{v.label} {fmt(v.price)}</text></g>)}
+     {axis.map(v=><g key={v.label+v.price}><path d={`M${R} ${py(v.price)} L${R+5} ${v.y} L${R+9} ${v.y}`} stroke={v.ink} fill="none" strokeWidth=".8"/><rect x={R+9} y={v.y-8} width={W-R-12} height="16" rx="2" fill={v.ink} fillOpacity={v.priority>=8 ? .88 : .22}/><text x={R+13} y={v.y+3.8} fill={v.priority>=8?'#141722':v.ink} fontSize="10" fontWeight="800">{v.label} {fmt(v.price)}</text></g>)}
      <text x={L} y={H-5} fill="#8b96a8" fontSize="11">UTC · Closed H4 only · dashed paths are conditional</text>
    </svg>
    <div style={{borderTop:'1px solid #303746',paddingTop:8,fontSize:12,lineHeight:1.7}}>
