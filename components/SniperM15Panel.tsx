@@ -1574,7 +1574,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
    <div className="qannas-market-strip">
    {asset==='GOLD'&&<aside className="qannas-meter-card"
      data-gold-proxy-status={goldProxyReadout?.status} data-gold-perp-status={goldPerpReadout?.status}
-     data-meter-state={displayedGold.state} title={displayedGold.detail}>
+     data-meter-state={displayedGold.state} data-qannas-liquidity-state={liquidityReadout.state} title={displayedGold.detail}>
      <div className="gold-liquidity-meter qannas-compact-flow" data-meter-state={displayedGold.state}>
        <div className="qannas-flow-head"><b className="gold-meter-label">السيولة</b><small title="عدد مصادر التنفيذ الحديثة من المصادر الموصولة">{displayedGold.liveSources}/{GOLD_LIQUIDITY_SOURCE_COUNT} · {displayedGold.ageSeconds!=null?displayedGold.ageSeconds+'ث':'—'}{displayedGold.displayStatus==='LAST'?' · آخر قراءة':displayedGold.state==='CONFLICT'?' · ⚠':displayedGold.liveSources===1?' · جزئي':displayedGold.liveSources>1?' · LIVE':''}</small></div>
        <div className="qannas-flow-numbers" data-stale={displayedGold.displayStatus==='LAST'}>
@@ -2220,8 +2220,8 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
      {asset==='BTC'&&<div className={'sniper-chart-liquidity is-'+liquidityReadout.state.toLowerCase()}
        data-qannas-liquidity-state={liquidityReadout.state}
        title={liquidityReadout.reason}>
-       {asset!=='GOLD'&&<b>{liquidityReadout.label}</b>}
-       {asset!=='GOLD'&&liquidityReadout.aheadSide!=='WAIT'&&liquidityReadout.trigger!=null&&
+       <b>{liquidityReadout.label}</b>
+       {liquidityReadout.aheadSide!=='WAIT'&&liquidityReadout.trigger!=null&&
          <small>{'قبل الكسر · '+(liquidityReadout.aheadSide==='BUY'?'شراء ':'بيع ')+
            n(liquidityReadout.trigger)}</small>}
        {(btcLiquidityLabel||btcCrossLabel)&&<small className="sniper-chart-gold-proxy"
