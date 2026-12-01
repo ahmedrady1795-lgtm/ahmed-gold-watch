@@ -123,7 +123,7 @@ export function analyzeIctH4(raw:unknown,now:number){
 }
 
 export type IctContext=ReturnType<typeof analyzeIctH4>;
-type FlowContext={asOf:number|null;sources:readonly string[];strongSide:Side;state:string;historyReady?:boolean;delta?:number|null;fastBuyPct?:number};
+type FlowContext={asOf:number|null;sources:readonly string[];strongSide:Side;state:string;historyReady?:boolean;delta?:number|null;fastBuyPct?:number;persistentBuyPct?:number;persistentSourceIds?:readonly string[]};
 export type IctDecision={version:'ICT_FUSION_V1';side:Side;stage:'NO_CONTEXT'|'RETRACE'|'AT_ZONE'|'REJECTION'|'TARGET_APPROACH'|'REACTION'|'INVALIDATED';mode:'CONTINUATION'|'CORRECTION'|'NONE';position:'PREMIUM'|'DISCOUNT'|'EQUILIBRIUM'|'OUTSIDE'|'UNKNOWN';equilibrium:number|null;flowAligned:boolean;h4:Side;h1:Side;m5:Side;m1:Side;issuedAt:number;reason:string;tradeAuthorized:false};
 function shortBars(raw:unknown,now:number,ms:number){
  if(!Array.isArray(raw))return [] as IctBar[];
@@ -163,7 +163,12 @@ export function assessIctDecision(s:IctContext,a:{now:number;price:number|null;q
  if(s.bias==='SELL'?price>sc.invalidation:price<sc.invalidation)return {...context,stage:'INVALIDATED',reason:'السعر تجاوز حد الإلغاء؛ يلزم إعادة تقييم إغلاق H4'};
  const flow=a.flow;
  const aligned=(side:Side)=>!!flow&&side!=='WAIT'&&flow.asOf!=null&&flow.asOf<=now&&now-flow.asOf<=10000&&
-   new Set(flow.sources).size>=2&&flow.state!=='CONFLICT'&&flow.historyReady===true&&flow.strongSide===side&&
+   new Set(flow.sources).size>=2&&flow.state!=='CONFLICT'&&flow.strongSide===side&&
+   (flow.persistentSourceIds===undefined?flow.historyReady===true:
+     new Set(flow.persistentSourceIds).size>=2&&flow.persistentSourceIds.every(id=>flow.sources.includes(id))&&
+     flow.persistentSourceIds.some(id=>id.includes('XAUUSDT perpetual'))&&
+     typeof flow.persistentBuyPct==='number'&&Number.isFinite(flow.persistentBuyPct)&&flow.persistentBuyPct>=0&&flow.persistentBuyPct<=100&&
+     (side==='BUY'?flow.persistentBuyPct>=65:flow.persistentBuyPct<=35))&&
    typeof flow.delta==='number'&&Number.isFinite(flow.delta)&&typeof flow.fastBuyPct==='number'&&Number.isFinite(flow.fastBuyPct)&&
    (side==='BUY'?flow.delta>=25&&flow.fastBuyPct>=62.5:flow.delta<=-25&&flow.fastBuyPct<=37.5);
  const near=(z:{low:number;high:number})=>price>=z.low&&price<=z.high;
