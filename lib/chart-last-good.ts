@@ -41,7 +41,7 @@ export function historicalChartAsset(asset:'gold'|'bitcoin',value:any,now:number
  const h=value.chartHigherFrames||{};
  const m5=bars(h.m5,300000,now,110);
  const m15=bars(h.m15,900000,now,160);
- const h1=bars(h.h1,3600000,now,120);
+ const h1=bars(h.h1,3600000,now,340);
  // M5 alone is enough to DRAW a real gold chart, not to certify a trade.
  // Reject malformed nonempty frames instead of silently discarding them.
  if([ [value.chartCandles,chartCandles],[h.m5,m5],[h.m15,m15],[h.h1,h1] ]
