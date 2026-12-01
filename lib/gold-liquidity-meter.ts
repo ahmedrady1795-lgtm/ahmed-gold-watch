@@ -111,14 +111,22 @@ export function combineGoldLiquidity(perp:PaxgFlow|null|undefined,token:PaxgFlow
 export type GoldLiquidityDisplay=GoldCombinedLiquidity&{displayStatus:'LIVE'|'PARTIAL'|'LAST'|'UNAVAILABLE';liveSources:number};
 export function goldLiquidityDisplay(live:GoldCombinedLiquidity,last:GoldCombinedLiquidity|null,now:number,open:boolean):GoldLiquidityDisplay{
  const liveSources=live.sources.length;
- if(!open)return {...live,buyPct:null,sellPct:null,delta:null,sources:[],asOf:null,state:'UNAVAILABLE',strongSide:'WAIT',ageSeconds:null,fastBuyPct:undefined,persistentBuyPct:undefined,persistentSources:0,persistentSourceIds:[],venueRatios:[],displayStatus:'UNAVAILABLE',liveSources:0};
- if(liveSources>=2)return {...live,displayStatus:'LIVE',liveSources};
- if(liveSources===1)return {...live,displayStatus:'PARTIAL',liveSources};
- if(last?.asOf!=null&&last.asOf<=now&&now-last.asOf<=60000&&last.buyPct!=null)
+ if(open&&liveSources>=2)return {...live,displayStatus:'LIVE',liveSources};
+ if(open&&liveSources===1)return {...live,displayStatus:'PARTIAL',liveSources};
+ if(last?.asOf!=null&&last.asOf<=now&&last.buyPct!=null)
    return {...last,state:'UNAVAILABLE',strongSide:'WAIT',actionable:false,fastBuyPct:undefined,persistentBuyPct:undefined,persistentSources:0,persistentSourceIds:[],venueRatios:[],
      ageSeconds:Math.floor((now-last.asOf)/1000),displayStatus:'LAST',liveSources:0,
      detail:'آخر عينة محفوظة، ليست بيانات حية ولا تستخدم في القنص · '+last.detail};
- return {...live,displayStatus:'UNAVAILABLE',liveSources};
+ return {...live,buyPct:null,sellPct:null,delta:null,sources:[],asOf:null,state:'UNAVAILABLE',strongSide:'WAIT',ageSeconds:null,fastBuyPct:undefined,persistentBuyPct:undefined,persistentSources:0,persistentSourceIds:[],venueRatios:[],displayStatus:'UNAVAILABLE',liveSources:0};
+}
+/** Display-only archive: never restore execution evidence or source readiness. */
+export function restoreGoldLiquidityDisplay(raw:unknown,now:number):GoldCombinedLiquidity|null{
+ if(!raw||typeof raw!=='object')return null;
+ const r=raw as Record<string,unknown>,at=r.asOf,buy=r.buyPct;
+ if(typeof at!=='number'||!Number.isSafeInteger(at)||at<=0||at>now||
+    typeof buy!=='number'||!Number.isFinite(buy)||buy<0||buy>100||r.sellPct!==100-buy)return null;
+ return {buyPct:buy,sellPct:100-buy,delta:2*buy-100,sources:[],asOf:at,state:'UNAVAILABLE',
+  strongSide:'WAIT',ageSeconds:Math.floor((now-at)/1000),actionable:false,detail:'آخر نسبة محفوظة للعرض فقط'};
 }
 // Retain independently recent samples across failed polls, with original timestamps.
 export function retainGoldVenueSamples(next:PaxgFlow|null,previous:PaxgFlow|null,now:number):PaxgFlow|null{

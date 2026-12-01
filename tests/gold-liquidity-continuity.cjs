@@ -18,7 +18,9 @@ assert.equal(display.buyPct,live.buyPct);
 assert.equal(display.displayStatus,'LAST');
 assert.equal(display.strongSide,'WAIT');
 assert.equal(display.liveSources,0);
-assert.equal(goldLiquidityDisplay(gone,live,now+61000,true).buyPct,null);
+assert.equal(goldLiquidityDisplay(gone,live,now+61000,true).buyPct,live.buyPct);
+assert.equal(goldLiquidityDisplay(gone,live,now+86400000,false).displayStatus,'LAST');
+assert.equal(goldLiquidityDisplay(gone,live,now+86400000,false).strongSide,'WAIT');
 const k=readKrakenPaxgFlow(null,[['3600','1',(now-2000)/1000+.0002,'b'],['3601','1',(now-1500)/1000+.0003,'b'],['3602','1',(now-1000)/1000+.0004,'s']],now);
 assert.ok(Number.isSafeInteger(k.tradeAt));
 assert.equal(combineGoldLiquidity(null,k,now,true).sources.length,1);
@@ -72,3 +74,8 @@ assert.equal(older.asOf,olderHistory.asOf,'age must include oldest actually used
 assert.equal(older.venueRatios[0].historyAt,olderHistory.asOf);
 assert.equal(older.venueRatios[0].historyBuyPct,80);
 console.log('PASS per-venue percentages and weights, conservative history age, stale and closed market isolation');
+
+const {restoreGoldLiquidityDisplay}=load('lib/gold-liquidity-meter.ts');
+const restored=restoreGoldLiquidityDisplay({asOf:live.asOf,buyPct:live.buyPct,sellPct:live.sellPct,strongSide:'BUY',sources:['forged']},now+86400000);
+assert.equal(restored.strongSide,'WAIT');assert.equal(restored.sources.length,0);assert.equal(goldLiquidityDisplay(gone,restored,now+86400000,true).buyPct,live.buyPct);assert.equal(restoreGoldLiquidityDisplay({asOf:now+1,buyPct:80,sellPct:20},now),null);assert.equal(restoreGoldLiquidityDisplay({asOf:now,buyPct:90,sellPct:90},now),null);
+console.log('PASS persistent last-known display across outage, market close and reload; no live authorization');
