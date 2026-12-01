@@ -51,8 +51,13 @@ assert.doesNotMatch(panel,/<SniperM1CandleHunter|<SniperM1CandleTape|قنص كل
  'removed M1 each-candle mode cannot reappear in the live cockpit');
 assert.match(panel,/<SniperM15HuntOverlay forecast=\{huntPreview\}/,
  'actual M15 conditional candles must remain on the live chart');
-assert.match(panel,/className="sniper-m15-diagnostics"/,
- 'detailed engine readings remain accessible but below the cockpit');
+const detailsAt=panel.indexOf('<details className="sniper-chart-command-details">');
+assert.ok(detailsAt>chartIndex&&panel.indexOf('className="sniper-diagnostic-mini"',detailsAt)>detailsAt,
+ 'consolidated engine details remain accessible below the chart');
+assert.match(panel,/<details className="sniper-hunt-advanced">\s*<summary>تفاصيل التحليل/,
+ 'secondary research stays in one optional section');
+assert.doesNotMatch(panel,/<details className="sniper-m15-diagnostics">/,
+ 'no duplicate standalone diagnostics drawer');
 assert.match(sidebars,/ليس دفتر أوامر/,
  'profile must not be sold as real L2/order book');
 assert.match(sidebars,/محطات محاكاة ATR/,

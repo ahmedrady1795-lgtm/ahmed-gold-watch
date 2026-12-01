@@ -7,6 +7,7 @@ import type {GoldCombinedLiquidity} from './gold-liquidity-meter.ts';
 import {captureGoldEdge,settleGoldEdge,goldEdgeReport,type EdgePlan,type EdgeResult} from './gold-edge-challenge.ts';
 import {captureGoldVariants,settleGoldVariants,goldVariantReport,type Variant} from './gold-edge-variants.ts';
 import type {ExtraGoldReading} from './gold-extra-venues.ts';
+import {validLateEntry,goldEntryTimingReport,type EntryTimingQuote} from './gold-entry-timing.ts';
 import {assessUnifiedGold,settleUnifiedGold,unifiedGoldReport,type UnifiedDecision} from './gold-unified-decision.ts';
 type Bar={time:number;open:number;high:number;low:number;close:number};
 type Side='BUY'|'SELL'|'FLAT';
@@ -15,7 +16,7 @@ export type MarketMemoryRow={
  regime:GoldRegime;baseline:OpeningSide;trend:OpeningSide;atr:number;
  flowAt:number|null;flowDelta:number|null;fastDelta:number|null;flowSources:number;flowSide:OpeningSide;
  ictShadow?:IctDecision;
- edgePlan?:EdgePlan;edgeResult?:EdgeResult;edgeVariants?:Variant[];unifiedDecision?:UnifiedDecision;
+ edgePlan?:EdgePlan;edgeResult?:EdgeResult;edgeVariants?:Variant[];unifiedDecision?:UnifiedDecision;lateEntryQuote?:EntryTimingQuote;
  prewave?:PrewaveDecision;
  compressionShadow?:{version:'COMPRESSION_CHALLENGER_V1';side:'BUY'|'SELL';basis:'PERSISTENT_PROXY'|'INVERSE_BODY';issuedAt:number};
  session:string;outcome:'PENDING'|'UNKNOWN'|'SETTLED';settledAt?:number;
@@ -140,15 +141,20 @@ function mergeMemoryForSources(now:number,sources:readonly string[],limit:number
    if(!Array.isArray(input))continue;
    for(const r of input.slice(-limit)){
      if(!validRow(r,now,sources))continue;
-     const key=r.source+'|'+r.target,prior=map.get(key);
+     const key=r.source+'|'+r.target;
+     const rawPrior=map.get(key);
+     let prior=rawPrior;
      if(prior){
+       if(prior.observedAt===r.observedAt&&prior.mid===r.mid&&prior.atr===r.atr&&prior.quoteAt===r.quoteAt&&!prior.lateEntryQuote&&validLateEntry(prior,r.lateEntryQuote)){
+         prior={...prior,lateEntryQuote:r.lateEntryQuote};map.set(key,prior);
+       }
        if(prior.outcome!=='PENDING'||r.outcome==='PENDING'||prior.observedAt!==r.observedAt||prior.mid!==r.mid||prior.atr!==r.atr)continue;
        map.set(key,{...prior,outcome:r.outcome,settledAt:r.settledAt,open:r.open,close:r.close,high:r.high,low:r.low,
        direction:r.direction,moveAtr:r.moveAtr,buyReachAtr:r.buyReachAtr,sellReachAtr:r.sellReachAtr,firstThreshold:r.firstThreshold,firstMinute:r.firstMinute,
          ...(prior.edgePlan&&r.edgePlan&&JSON.stringify(prior.edgePlan)===JSON.stringify(r.edgePlan)&&r.edgeResult?{edgeResult:r.edgeResult}:{}),
          ...(prior.edgeVariants?{edgeVariants:prior.edgeVariants.map(v=>{const x=r.edgeVariants?.find(q=>q.name===v.name&&JSON.stringify(q.plan)===JSON.stringify(v.plan));return x?.result?{...v,result:x.result}:v;})}:{}),
          ...(prior.unifiedDecision&&r.unifiedDecision&&JSON.stringify(prior.unifiedDecision.plan)===JSON.stringify(r.unifiedDecision.plan)&&r.unifiedDecision.result?{unifiedDecision:{...prior.unifiedDecision,result:r.unifiedDecision.result}}:{})});
-     }else map.set(key,r);
+     }else {const {lateEntryQuote,...rest}=r;map.set(key,validLateEntry(r,lateEntryQuote)?r:rest);}
    }
  }
  return [...map.values()].sort((a,b)=>a.target-b.target).slice(-limit);
@@ -233,7 +239,7 @@ export function marketMemoryReport(rows:readonly MarketMemoryRow[]){
    const rs=all.filter(r=>r.outcome==='SETTLED'),strong=rs.filter(r=>Math.abs(r.moveAtr??0)>=1);
    return {key,n:rs.length,strong:strong.length,strongUp:strong.filter(r=>r.direction==='BUY').length,
    strongDown:strong.filter(r=>r.direction==='SELL').length,flowCovered:rs.filter(r=>r.flowSources>=2).length};
- }),compressionShadow:compressionShadowReport(rows),ictShadow:ictShadowReport(rows),prewave:prewaveReport(rows),edgeChallenge:goldEdgeReport(rows),edgeVariants:goldVariantReport(rows),unified:unifiedGoldReport(rows),scope:'FORWARD_RESEARCH_NO_TRADE_PROFIT'};
+ }),compressionShadow:compressionShadowReport(rows),ictShadow:ictShadowReport(rows),prewave:prewaveReport(rows),edgeChallenge:goldEdgeReport(rows),edgeVariants:goldVariantReport(rows),unified:unifiedGoldReport(rows),entryTiming:goldEntryTimingReport(rows),scope:'FORWARD_RESEARCH_NO_TRADE_PROFIT'};
 }
 
 export function mergeMarketMemory(now:number,...inputs:unknown[]){return mergeMemoryForSources(now,['Biquote · MT5 XAUUSD candles','Deriv · XAUUSD'],GOLD_MEMORY_LIMIT,...inputs);}

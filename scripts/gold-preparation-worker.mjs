@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import {nextGoldOpeningCall,validOpeningCall,goldOpeningRegime} from '../lib/gold-opening-call.ts';
 import {captureMarketMemory,settleMarketMemory,mergeMarketMemory,GOLD_MEMORY_LIMIT} from '../lib/gold-market-memory.ts';
 import {localCandleMl} from '../lib/local-candle-ml.ts';
+import {attachLateEntry} from '../lib/gold-entry-timing.ts';
 import {sidecarWorkAllowed,goldObserverWorkWindow} from '../lib/render-free-viewer-lease.ts';
 import {goldMarketSession} from '../lib/gold-market-session.ts';
 import {trustedSpotGoldSource} from '../lib/gold-liquidity-radar.ts';
@@ -171,9 +172,13 @@ async function observe(){
   // Record one sample per M5 before its open, then settle only closed M1.
   const memoryNext=settleMarketMemory(memory,now,feedFresh?source:'',feedFresh?m1:[]);
   const snapshot=feedFresh&&session?captureMarketMemory(now,source,m1,q,flow,g?.chartHigherFrames,{quotes:previousQuotes,priorFlow:flowPrevious,news:newsPacket,extras:perpFlow?.crossFlow?.researchSources}):null;
-  if(snapshot&&!memoryNext.some(e=>e.target===snapshot.target&&e.source===snapshot.source)){
-    memoryNext.push(snapshot);
-    console.info('[GOLD-MARKET-MEMORY] OBSERVED',JSON.stringify(snapshot));
+  if(snapshot){
+    const index=memoryNext.findIndex(e=>e.target===snapshot.target&&e.source===snapshot.source);
+    if(index<0){memoryNext.push(snapshot);console.info('[GOLD-MARKET-MEMORY] OBSERVED',JSON.stringify(snapshot));}
+    else{
+      const prior=memoryNext[index],updated=attachLateEntry(prior,snapshot);
+      if(updated!==prior){memoryNext[index]=updated;console.info('[GOLD-ENTRY-TIMING] FROZEN',JSON.stringify({source:updated.source,target:updated.target,earlyAt:updated.observedAt,late:updated.lateEntryQuote}));}
+    }
   }
   if(JSON.stringify(memoryNext)!==JSON.stringify(memory)){
     const previousById=new Map(memory.map(e=>[e.source+'|'+e.target,e]));

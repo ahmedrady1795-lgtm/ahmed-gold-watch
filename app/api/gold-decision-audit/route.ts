@@ -11,6 +11,6 @@ export async function GET(){
   if(raw.length>32e6)throw Error('AUDIT_TOO_LARGE');
   const rows=mergeMarketMemory(now,JSON.parse(raw)),report=marketMemoryReport(rows);
   const recent=rows.filter(r=>r.unifiedDecision).slice(-12).reverse().map(r=>({source:r.source,target:r.target,observedAt:r.observedAt,outcome:r.outcome,firstThreshold:r.firstThreshold,decision:r.unifiedDecision}));
-  return Response.json({ok:true,checkedAt:now,scope:'PAPER_ONLY',tradeAuthorized:false,observed:report.observed,settled:report.settled,variants:report.edgeVariants,unified:report.unified,review:goldDecisionReview(rows,now),markers:goldDecisionMarkers(rows,now),recent},{headers:{'Cache-Control':'no-store'}});
+  return Response.json({ok:true,checkedAt:now,scope:'PAPER_ONLY',tradeAuthorized:false,observed:report.observed,settled:report.settled,variants:report.edgeVariants,unified:report.unified,entryTiming:report.entryTiming,review:goldDecisionReview(rows,now),markers:goldDecisionMarkers(rows,now),recent},{headers:{'Cache-Control':'no-store'}});
  }catch{return Response.json({ok:false,checkedAt:now,scope:'PAPER_ONLY',tradeAuthorized:false,reason:'AUDIT_NOT_AVAILABLE'},{status:503,headers:{'Cache-Control':'no-store'}});}
 }

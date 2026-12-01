@@ -2,7 +2,8 @@
 import {useEffect,useState} from 'react';
 import type {DecisionMarker,goldDecisionReview} from '../lib/gold-decision-review';
 import type {unifiedGoldReport} from '../lib/gold-unified-decision';
-type Packet={ok:true;scope:'PAPER_ONLY';tradeAuthorized:false;checkedAt:number;observed:number;settled:number;review:ReturnType<typeof goldDecisionReview>;unified:ReturnType<typeof unifiedGoldReport>;markers:DecisionMarker[]};
+import type {goldEntryTimingReport} from '../lib/gold-entry-timing';
+type Packet={ok:true;scope:'PAPER_ONLY';tradeAuthorized:false;checkedAt:number;observed:number;settled:number;review:ReturnType<typeof goldDecisionReview>;unified:ReturnType<typeof unifiedGoldReport>;entryTiming?:ReturnType<typeof goldEntryTimingReport>;markers:DecisionMarker[]};
 export function useGoldDecisionAudit(enabled:boolean){
  const [packet,setPacket]=useState<Packet|null>(null);
  useEffect(()=>{
@@ -21,6 +22,7 @@ const label:Record<string,string>={CONTINUATION:'استمرار الموجة',FL
 export default function GoldDecisionAudit({packet,source,now}:{packet:Packet|null;source:string;now:number}){
  const r=packet?.review.sources.find(s=>s.source===source),g=packet?.unified.groups.filter(g=>g.key.startsWith(source+'|'))??[];
  const total=(k:'issued'|'firstHits'|'wrong'|'missed'|'scored')=>g.reduce((n,x)=>n+x[k],0);
+ const timing=packet?.entryTiming?.groups.find(s=>s.source===source);
  const old=!!packet&&now-packet.checkedAt>45000;
  return <details dir="rtl" className="sniper-hunt-advanced">
   <summary>تقييم القناص · محاكاة {packet?'✓ '+total('firstHits')+' / × '+total('wrong')+' / ضائعة '+total('missed'):'لا قراءة'}{old?' · آخر قراءة':''}</summary>
@@ -28,6 +30,7 @@ export default function GoldDecisionAudit({packet,source,now}:{packet:Packet|nul
   {packet&&<><div style={{display:'flex',flexWrap:'wrap',gap:10,fontSize:12}}><span>إشارات {total('issued')}</span><span>صحيح {total('firstHits')}</span><span>خطأ {total('wrong')}</span><span>فرص ضائعة {total('missed')}</span></div>
    {r&&<div style={{overflowX:'auto'}}><table style={{width:'100%',fontSize:11,borderCollapse:'collapse'}}><thead><tr><th>الاستراتيجية</th><th>العينة</th><th>ربح/خسارة R</th><th>المرجع R</th></tr></thead><tbody>{r.groups.map(x=><tr key={x.name}><td>{label[x.name]}</td><td>{x.all.n}</td><td>{x.all.n?x.all.netR.toFixed(2):'—'}</td><td>{x.all.n?x.all.baselineR.toFixed(2):'—'}</td></tr>)}</tbody></table>
    <small>المراجعة الزمنية: {r.observedDays} يوم مرصود · 10 أيام اختيار و10 أيام اختبار لاحق، 100 نتيجة على الأقل لكل فترة. {r.candidate?'مرشح بحثي: '+label[r.candidate]:'لا مرشح مثبت'}. لا ترقية تلقائية.</small></div>}
+   {timing&&<small style={{display:'block'}}>اختبار توقيت السعر: {timing.paired}/{timing.observed} نافذة مزدوجة · فرق أكبر من نصف ATR قبل 30ث: {timing.earlyGap}، وقبل 10ث: {timing.lateGap}. قياس فرق السعر فقط، لا تنفيذ.</small>}
    <small>R وحدة المخاطرة؛ النتائج محاكاة بتكلفة تقديرية، وليست أرباحًا محققة.</small></>}
  </details>;
 }

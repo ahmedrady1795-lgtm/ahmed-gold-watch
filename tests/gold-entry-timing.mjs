@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {attachLateEntry,goldEntryTimingReport} from '../lib/gold-entry-timing.ts';
+import {mergeMarketMemory} from '../lib/gold-market-memory.ts';
+const target=Date.parse('2026-12-01T12:00:00Z'),now=target+303000,source='Biquote · MT5 XAUUSD candles';
+const r={target,source,observedAt:target-29000,quoteAt:target-30000,mid:100,atr:2,spread:.14,outcome:'PENDING'};
+const s={...r,observedAt:target-7000,quoteAt:target-8000,mid:101.3};
+const late=attachLateEntry(r,s);assert.equal(late.lateEntryQuote.mid,101.3);assert.equal(late.mid,100);
+assert.equal(attachLateEntry(late,{...s,mid:500}),late);
+assert.equal(attachLateEntry(r,{...s,source:'other'}),r);
+assert.equal(attachLateEntry(r,{...s,quoteAt:s.observedAt+1}),r);
+assert.equal(attachLateEntry(r,{...s,observedAt:target}),r);
+const merged=mergeMarketMemory(target-1000,[r],[late]);assert.equal(merged[0].lateEntryQuote.mid,101.3);assert.equal(merged[0].mid,100);
+const settled={...late,outcome:'SETTLED',settledAt:now,open:101.4,close:102,high:103,low:100,direction:'BUY'};
+const report=goldEntryTimingReport([settled,settled],now).groups[0];assert.equal(report.paired,1);assert.equal(report.earlyGap,1);assert.equal(report.lateGap,0);assert.equal(report.lateCloser,1);
+assert.equal(goldEntryTimingReport([settled],target).groups[0].paired,0);
+console.log('PASS paired quote timing, no repaint, source and timestamp checks, immutable original decision');
