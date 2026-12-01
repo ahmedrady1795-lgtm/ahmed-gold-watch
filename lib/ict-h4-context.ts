@@ -4,7 +4,7 @@ export type IctBar={time:number;open:number;high:number;low:number;close:number}
 type Side='BUY'|'SELL'|'WAIT';
 type Frame='H1'|'H4'|'D1';
 type Pivot={time:number;at:number;price:number;kind:'HIGH'|'LOW';label:string};
-type Event={time:number;at:number;price:number;side:Side;kind:'BOS'|'CHoCH'|'SWEEP';level:number};
+type Event={time:number;at:number;price:number;side:Side;kind:'BOS'|'CHoCH'|'SWEEP';level:number;originTime:number};
 type Zone={frame:Frame;kind:'FVG'|'OB';side:'BUY'|'SELL';low:number;high:number;at:number;touched:boolean};
 type Level={price:number;label:string};
 const H=3600000;
@@ -51,15 +51,15 @@ function scan(bars:readonly IctBar[],frame:Frame,ms:number){
   const down=low&&low.at<at&&low.time!==brokenLow&&b.close<low.price-unit*.05;
   if(up||down){
    const side=up?'BUY':'SELL',p=(up?high:low)!;
-   events.push({time:b.time,at,price:b.close,level:p.price,side,kind:bias!=='WAIT'&&bias!==side?'CHoCH':'BOS'});
+   events.push({time:b.time,at,price:b.close,level:p.price,originTime:p.time,side,kind:bias!=='WAIT'&&bias!==side?'CHoCH':'BOS'});
    bias=side;if(up)brokenHigh=p.time;else brokenLow=p.time;
    if(Math.abs(b.close-b.open)>=unit*.5){
     const candidate=bars.slice(Math.max(0,i-5),i).reverse().find(x=>b.time-x.time<=5*ms&&(up?x.close<x.open:x.close>x.open));
     if(candidate)zones.push({frame,kind:'OB',side,low:candidate.low,high:candidate.high,at,touched:false});
    }
   }else{
-   if(high&&high.at<at&&b.high>high.price+unit*.05&&b.close<high.price)events.push({time:b.time,at,price:b.high,level:high.price,side:'SELL',kind:'SWEEP'});
-   if(low&&low.at<at&&b.low<low.price-unit*.05&&b.close>low.price)events.push({time:b.time,at,price:b.low,level:low.price,side:'BUY',kind:'SWEEP'});
+   if(high&&high.at<at&&b.high>high.price+unit*.05&&b.close<high.price)events.push({time:b.time,at,price:b.high,level:high.price,originTime:high.time,side:'SELL',kind:'SWEEP'});
+   if(low&&low.at<at&&b.low<low.price-unit*.05&&b.close>low.price)events.push({time:b.time,at,price:b.low,level:low.price,originTime:low.time,side:'BUY',kind:'SWEEP'});
   }
   if(i>=2&&b.time-bars[i-2].time===2*ms){
    const a=bars[i-2],mid=bars[i-1];
@@ -111,7 +111,14 @@ export function analyzeIctH4(raw:unknown,now:number){
  }
  const zones=[...external.zones,...daily.zones,...internal.zones].filter(z=>price!==null&&Math.max(z.low-price,price-z.high,0)<=atr*7)
  .sort((a,b)=>Math.max(a.low-price!,price!-a.high,0)-Math.max(b.low-price!,price!-b.high,0)||b.at-a.at);
- const sideZones=(s:'BUY'|'SELL')=>zones.filter(z=>z.side===s&&(s==='BUY'?z.low<price!:z.high>price!)).slice(0,3);
+ // Keep higher-frame context even if several nearer H1 gaps exist.
+ // These are still only uninvalidated observed zones, not invented levels.
+ const sideZones=(s:'BUY'|'SELL')=>{
+   const eligible=zones.filter(z=>z.side===s&&(s==='BUY'?z.low<price!:z.high>price!));
+   const higher=eligible.filter(z=>z.frame!=='H1').slice(0,3);
+   const lower=eligible.filter(z=>z.frame==='H1').slice(0,2);
+   return [...higher,...lower];
+ };
  const demand=sideZones('BUY'),supply=sideZones('SELL');
  const entry=bias==='SELL'?supply.find(z=>z.high>price!&&z.frame!=='H1'):bias==='BUY'?demand.find(z=>z.low<price!&&z.frame!=='H1'):undefined;
  const opposite=bias==='SELL'?hi.at(-1):lo.at(-1);
