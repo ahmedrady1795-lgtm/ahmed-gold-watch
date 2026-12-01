@@ -41,7 +41,13 @@ export function shortScalpDisplay(a:{now:number;quote:ReturnType<typeof liveQuot
  if(!(atr>0)||risk<=0||ahead<=0||ahead>atr*.65||risk>atr*1.75||sign*(p-stop)<=0)return no('السعر بعيد عن التفعيل أو الوقف غير مناسب للسكالب');
  const spread=valid(a.spread)?a.spread:null;
  if(spread!==null&&(risk<spread*2||ahead<spread*.5))return no('السبريد مرتفع بالنسبة للفرصة');
- const targets=[...new Set(s.targets.filter(valid))].filter(t=>{
+ // M5 watch cues carry trigger/stop but may have no target. Use only
+ // previously confirmed swing extremes, never a fabricated ATR target.
+ const structural=s.horizon===5&&!s.targets.length?tail.slice(2,-2).flatMap((b,i)=>{
+   const neighbors=tail.slice(i,i+5),level=sign===1?b.high:b.low;
+   return neighbors.every((x,j)=>j===2||(sign===1?x.high<level:x.low>level))?[level]:[];
+ }):[];
+ const targets=[...new Set([...s.targets,...structural].filter(valid))].filter(t=>{
    const reward=sign*(t-entry);return reward>=risk*1.25+(spread??0)*2.25&&reward<=atr*2.5;
  }).sort((x,y)=>sign*(x-y)).slice(0,3);
  if(!targets.length)return no('لا هدف قريب مؤهل؛ لا أهداف مصطنعة');
