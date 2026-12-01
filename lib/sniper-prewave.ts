@@ -3,7 +3,7 @@
 type Side='BUY'|'SELL'|'WAIT';
 type Bar={time:number;open:number;high:number;low:number;close:number};
 type Tick={at:number;price:number};
-export type PrewaveFlow={asOf:number|null;sources:readonly string[];state:string;delta:number|null;fastBuyPct?:number;historyReady?:boolean;strongSide:Side};
+export type PrewaveFlow={asOf:number|null;sources:readonly string[];state:string;delta:number|null;fastBuyPct?:number;historyReady?:boolean;persistentBuyPct?:number;persistentSourceIds?:readonly string[];strongSide:Side};
 type News={checkedAt?:number;newsReady?:boolean;sourceStatus?:string;events?:unknown};
 type Profile={profileReady:boolean;confirmed:boolean;profileBasis:string;asOf:number|null;observedAt:number|null;poc:number|null;vah:number|null;val:number|null;side:Side};
 export type PrewaveDecision={version:'PREWAVE_V1';issuedAt:number;side:Side;stage:'NO_CONTEXT'|'NO_SETUP'|'PREBREAK'|'ABSORPTION_WATCH'|'WAVE_END'|'FLOW_CONFLICT'|'LATE';trigger:number|null;invalidation:number|null;flowMode:'NONE'|'PERSISTENT_PROXY';newsRisk:'UNKNOWN'|'CALM'|'HIGH';profileBasis:'NONE'|'QUOTE_UPDATES'|'EXECUTED_TRADES';profileSide:Side;reason:string;tradeAuthorized:false};
@@ -21,12 +21,24 @@ function closed(raw:unknown,now:number){
  const rows=[...m.values()].sort((a,b)=>a.time-b.time).slice(-16);
  return rows.length===16&&rows.every((b,i)=>!i||b.time-rows[i-1].time===60000)&&now-rows[15].time-60000<=75000?rows:[];
 }
+// A newly connected thin venue must not erase the established history of
+// two other venues. Only the exact qualified cohort may support persistence.
+function historyCohort(f:PrewaveFlow|null|undefined):readonly string[]{
+ if(!f)return [];
+ if(f.persistentSourceIds!==undefined){
+   const ids=[...new Set(f.persistentSourceIds)];
+   return ids.length>=2&&ids.every(s=>f.sources.includes(s))&&ids.some(s=>s.includes('XAUUSDT perpetual'))&&
+     typeof f.persistentBuyPct==='number'&&Number.isFinite(f.persistentBuyPct)&&f.persistentBuyPct>=0&&f.persistentBuyPct<=100?ids:[];
+ }
+ return f.historyReady===true?[...new Set(f.sources)]:[];
+}
 function flowSide(f:PrewaveFlow|null|undefined,now:number,age:number):Side{
- if(!f||!fresh(f.asOf,now,age)||f.state==='CONFLICT'||f.historyReady!==true||new Set(f.sources).size<2||
+ if(!f||!fresh(f.asOf,now,age)||f.state==='CONFLICT'||historyCohort(f).length<2||new Set(f.sources).size<2||
   !f.sources.some(s=>s.includes('XAUUSDT perpetual'))||!directional(f.strongSide)||typeof f.delta!=='number'||
   !Number.isFinite(f.delta)||Math.abs(f.delta)>100||typeof f.fastBuyPct!=='number'||!Number.isFinite(f.fastBuyPct)||f.fastBuyPct<0||f.fastBuyPct>100)return 'WAIT';
  const sign=f.strongSide==='BUY'?1:-1;
- return sign*f.delta>=30&&sign*(2*f.fastBuyPct-100)>=25?f.strongSide:'WAIT';
+ return sign*f.delta>=30&&sign*(2*f.fastBuyPct-100)>=25&&
+   (f.persistentSourceIds===undefined||sign*(2*f.persistentBuyPct!-100)>=30)?f.strongSide:'WAIT';
 }
 export function assessPrewave(a:{now:number;price:number|null;quoteAt:number|null;sourceReady:boolean;m1:unknown;quotes:readonly Tick[];flow?:PrewaveFlow|null;priorFlow?:PrewaveFlow|null;news?:News|null;profile?:Profile|null}):PrewaveDecision{
  const {now,price,quoteAt}=a;
@@ -42,7 +54,7 @@ export function assessPrewave(a:{now:number;price:number|null;quoteAt:number|nul
  const last=rows.at(-1)!;if(quoteAt<last.time+60000)return base;
  const f=a.flow,prev=a.priorFlow,fs=flowSide(f,now,10000),ps=flowSide(prev,now,20000);
  const stable=fs!=='WAIT'&&fs===ps&&f?.asOf!=null&&prev?.asOf!=null&&f.asOf-prev.asOf>=1000&&f.asOf-prev.asOf<=15000&&
-  [...new Set(f.sources)].sort().join('|')===[...new Set(prev.sources)].sort().join('|');
+  [...historyCohort(f)].sort().join('|')===[...historyCohort(prev)].sort().join('|');
  const ctx={...base,flowMode:stable?'PERSISTENT_PROXY' as const:'NONE' as const};
  if(f?.state==='CONFLICT'&&fresh(f.asOf,now,10000))return {...ctx,stage:'FLOW_CONFLICT',reason:'مصادر التنفيذ متعارضة'};
  const q=a.quotes.slice(-3);
