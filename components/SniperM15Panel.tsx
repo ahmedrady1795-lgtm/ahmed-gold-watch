@@ -12,10 +12,8 @@ import {observeGoldProxyFlow} from '../lib/gold-proxy-readout';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import SniperM15Summary from './SniperM15Summary';
 import IctH4Chart from './IctH4Chart';
-import ShortScalpStrip from './ShortScalpStrip';
 import GlobalGoldFlow from './GlobalGoldFlow';
 import GoldDecisionAudit,{useGoldDecisionAudit} from './GoldDecisionAudit';
-import {liveQuoteStatus,shortScalpDisplay,type ShortSetup} from '../lib/short-scalp-display';
 import {assessPrewave,type PrewaveFlow} from '../lib/sniper-prewave';
 import {analyzeIctH4,assessIctDecision} from '../lib/ict-h4-context';
 import EarlyMoveAlert from './EarlyMoveAlert';
@@ -1491,28 +1489,6 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
      String(chartLead?.reason||''):
    commandFollowing?'حركة مرصودة بعد بدايتها · ليست تنبيه دخول مبكر · '+m5Cue.detail:
    commandFastLive?'لا توجد تهيئة مبكرة مكتملة':'تجديد بيانات السعر';
- const livePriceState=liveQuoteStatus({asset,now,open:marketOpen&&!providerTransition,chartSource:x?.candleSource,quote:liveQuote});
- const shortSetup:ShortSetup|null=commandWatch&&!conflict&&commandTrigger!=null&&commandInvalidation!=null?
-   {side:commandSide,entry:commandTrigger,stop:commandInvalidation,
-    targets:commandM1?movementSignal.targets:commandTarget!=null?[commandTarget]:[],
-    horizon:commandM1?1:5,
-    issuedAt:commandM1?movementSignal.sourceAt:commandGold?goldSpotPlan!.issuedAt:commandM5?m5Cue.asOf:null}:null;
- // Select complete, still-ahead plans, not merely the first directional cue.
- const scalpSpread=typeof liveQuote?.ask==='number'&&typeof liveQuote?.bid==='number'&&liveQuote.bid>0&&liveQuote.ask>liveQuote.bid?liveQuote.ask-liveQuote.bid:null;
- const evaluateScalp=(setup:ShortSetup|null)=>shortScalpDisplay({now,quote:livePriceState,setup,
-   bars:setup?.horizon===1?m.candles:x?.chartHigherFrames?.m5,
-   conflict:conflict||Boolean(setup&&asset==='GOLD'&&goldSignalConflict(setup.side,combinedGold,
-     [candidateSide,ictDecision.flowAligned?ictDecision.side:null,waveEnd?.side])),spread:scalpSpread});
- const scalpCandidates:ShortSetup[]=[];
- if(shortSetup)scalpCandidates.push(shortSetup);
- if(commandFastLive&&!commandConfirmed&&cuePrebreak&&m5Cue.side!=='WAIT'&&m5Cue.trigger!=null&&m5Cue.invalidation!=null&&m5Cue.side!==extendedSide)
-   scalpCandidates.push({side:m5Cue.side,entry:m5Cue.trigger,stop:m5Cue.invalidation,targets:[],horizon:5,issuedAt:m5Cue.asOf});
- if(commandFastLive&&!commandConfirmed&&goldSpotPlan)
-   scalpCandidates.push({side:goldSpotPlan.side,entry:goldSpotPlan.trigger,stop:goldSpotPlan.invalidation,targets:goldSpotPlan.target!=null?[goldSpotPlan.target]:[],horizon:5,issuedAt:goldSpotPlan.issuedAt});
- if(commandFastLive&&!commandConfirmed&&prewave?.stage==='PREBREAK'&&prewave.side!==extendedSide)
-   scalpCandidates.push({side:prewave.side,entry:prewave.trigger,stop:prewave.invalidation,targets:[],horizon:5,issuedAt:prewave.issuedAt});
- const scalpEvaluations=scalpCandidates.map(evaluateScalp);
- const scalpDisplay=scalpEvaluations.find(plan=>plan.ready)??scalpEvaluations[0]??evaluateScalp(null);
  const commandText=String(commandWhy||'').split(' · ')[0].slice(0,68);
  // Opportunity labels use the live observer and its immutable issued records.
  const earlyMarkerVisible=Boolean(!conflict&&goldSpotPlan&&goldSpotPlan.trigger>=lo&&goldSpotPlan.trigger<=hi);
@@ -2273,7 +2249,6 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
      <EarlyMoveAlert key={asset} asset={asset} now={now}
        marketOpen={marketOpen} onSignal={onChartLead} compact/>
    </aside>
-     <ShortScalpStrip plan={scalpDisplay}/>
      {asset==='GOLD'&&<GoldDecisionAudit packet={goldDecisionAudit} source={String(x?.candleSource||'')} now={now}/>}
      <small className="sniper-chart-source-note">
        شموع M5 فعلية · {String(x?.candleSource||'المصدر غير متاح')}

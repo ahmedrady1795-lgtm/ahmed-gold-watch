@@ -31,8 +31,12 @@ const chartEnd=component.indexOf('   </div>',svgEnd);
 const legend=component.indexOf('className="sniper-m15-levels-below"',svgEnd);
 assert.ok(svgEnd>0&&chartEnd>svgEnd&&legend>chartEnd,
  'legend MUST be outside the fixed-height clipped SVG box');
-const details=component.indexOf('className="sniper-m15-diagnostics"',legend);
-assert.ok(details>legend,'technical details stay below the legible M15 price key');
+const details=component.indexOf('<details className="sniper-hunt-advanced">',chartEnd);
+assert.ok(details>chartEnd&&legend>details,'technical details and optional price key stay together below the unclipped chart');
+assert.doesNotMatch(component,/<ShortScalpStrip\b|const scalpEvaluations|shortScalpDisplay\(/,
+ 'short scalp opportunities and their unused UI calculations are removed from the main chart');
+assert.match(component,/<GoldDecisionAudit\b/,'independent strategy audit remains accessible');
+assert.match(component,/<SniperOpportunityMarkers\b/,'original buy/sell markers remain accessible');
 assert.match(component,/scaleLevels\.filter\(level=>level.kind!=='PRICE'\)\.slice\(0,4\)/,
  'only essential live/conditional target and stop prices appear under the chart');
 assert.match(component,/showLiquidity&&positionedLiquidityLabels\.map/,
