@@ -12,7 +12,7 @@ import {observeGoldProxyFlow} from '../lib/gold-proxy-readout';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import SniperM15Summary from './SniperM15Summary';
 import IctH4Chart from './IctH4Chart';
-import ShortScalpStrip,{LivePriceStrip} from './ShortScalpStrip';
+import ShortScalpStrip from './ShortScalpStrip';
 import {liveQuoteStatus,shortScalpDisplay,type ShortSetup} from '../lib/short-scalp-display';
 import {assessPrewave,type PrewaveFlow} from '../lib/sniper-prewave';
 import {analyzeIctH4,assessIctDecision} from '../lib/ict-h4-context';
@@ -596,7 +596,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
  const lastGoldLiquidity=useRef<GoldCombinedLiquidity|null>(null);
  useEffect(()=>{
    if(asset!=='GOLD'||!marketOpen){lastGoldLiquidity.current=null;return;}
-   if(combinedGold.buyPct!=null&&combinedGold.asOf!=null&&
+   if(combinedGold.buyPct!=null&&combinedGold.asOf!=null&&combinedGold.sources.length>=2&&
       (!lastGoldLiquidity.current||combinedGold.asOf>=Number(lastGoldLiquidity.current.asOf)))
      lastGoldLiquidity.current=combinedGold;
  },[combinedGold,asset,marketOpen]);
@@ -1549,7 +1549,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
        title="مد مسار السعر المشروط دون أي شموع مستقبلية">
        {showHistoricalExtension?'أول 12 خطوة':'مد المسار للأهداف'}</button>}
    </div>
-   <div className="qannas-market-strip"><LivePriceStrip quote={livePriceState}/>
+   <div className="qannas-market-strip">
    {asset==='GOLD'&&<aside className="qannas-meter-card"
      data-gold-proxy-status={goldProxyReadout?.status} data-gold-perp-status={goldPerpReadout?.status}
      data-meter-state={displayedGold.state} title={displayedGold.detail}>
@@ -1565,7 +1565,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
              'linear-gradient(to right,#62e6b0 0%,#62e6b0 '+displayedGold.buyPct+'%,#fa92a4 '+displayedGold.buyPct+'%,#fa92a4 100%)':'#293745'}}/>
        <span className="gold-meter-source">{displayedGold.displayStatus==='LAST'?'آخر قراءة · غير حية':displayedGold.state==='CONFLICT'?'تعارض المصادر':displayedGold.state==='UNAVAILABLE'?'غير متاح':displayedGold.coverage==='PARTIAL'?'مصدر واحد · عينة محدودة':displayedGold.state==='BUY'?'ضغط شراء':displayedGold.state==='SELL'?'ضغط بيع':'متوازن'}{displayedGold.ageSeconds!=null?' · '+displayedGold.ageSeconds+'ث':''}</span>
         {displayedGold.sources.length>0&&<span className="gold-meter-source">{displayedGold.sources.map(s=>s.split(' ')[0]+' '+(s.includes('PAXG')?'PAXG':'XAU')).join(' · ')}</span>}
-       {displayedGold.displayStatus!=='LAST'&&combinedGold.stableSources!=null&&combinedGold.stableSources>0&&<span className="gold-meter-source">سجل 60ث · {combinedGold.stableSources}/{combinedGold.sources.length}</span>}
+       {displayedGold.displayStatus!=='LAST'&&combinedGold.stableSources!=null&&combinedGold.stableSources>0&&<span className="gold-meter-source">لحظي: شراء {combinedGold.fastBuyPct??'—'}% · مستمر 60ث: {combinedGold.persistentBuyPct!=null?'شراء '+combinedGold.persistentBuyPct+'%':'غير مكتمل'}</span>}
      </div>
    </aside>}
    </div>
@@ -2017,7 +2017,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
             ' · إبطال '+n(goldSpotPlan.invalidation)+
             ' · M1 spot فقط · لا يوجد DOM Exness، ليست صفقة منفذة'}</title>
         </g>}
-       <SniperOpportunityMarkers signal={movementSignal} compactObservations conflict={conflict} confirmedPrice={trackedSetup?.phase==='TRIGGERED'?trackedSetup.priceAt:null} records={movementRecords}
+       <SniperOpportunityMarkers signal={movementSignal} compactObservations={!showExtra} conflict={conflict} confirmedPrice={trackedSetup?.phase==='TRIGGERED'?trackedSetup.priceAt:null} records={movementRecords}
          evidenceScore={trackedSetup?.score??null}
          asset={asset} source={String(x?.candleSource||'')}
          from={trueHistory[0]?.time??now} now={now} left={left} split={split}
@@ -2169,7 +2169,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
        </div>}
      <div className="sniper-chart-command-head">
        <small>{visiblePreOpen?'الرصد الحالي':'M1/M5'}</small>
-       <strong>{waveEnd?(waveEnd.side==='SELL'?'نهاية صعود؟':'نهاية هبوط؟'):commandConfirmed?(commandSide==='BUY'?'شراء':'بيع'):showExtra?commandHeadline:'—'}</strong>
+       <strong>{waveEnd?(waveEnd.side==='SELL'?'نهاية صعود؟':'نهاية هبوط؟'):commandConfirmed?(commandSide==='BUY'?'شراء':'بيع'):commandWatch?(commandSide==='BUY'?'شراء مشروط':'بيع مشروط'):commandFollowing?'الحركة بدأت':'لا فرصة مؤهلة'}</strong>
      </div>
      {prewave&&['PREBREAK','WAVE_END','ABSORPTION_WATCH'].includes(prewave.stage)&&
        <small role="status" data-prewave-stage={prewave.stage} style={{color:directionColor(prewave.side)}} title={prewave.reason}>
