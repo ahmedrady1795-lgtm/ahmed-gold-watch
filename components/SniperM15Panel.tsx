@@ -2234,7 +2234,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
      <details className="sniper-chart-command-details">
         <summary>سبب الإشارة وتفاصيل الاتجاه</summary>
      {ictDecision.h4!=='WAIT'&&<small title={ictDecision.reason}>ICT H4: {directionText(ictDecision.h4)} · H1: {directionText(ictDecision.h1)}{ictDecision.flowAligned?' · '+directionText(ictDecision.side):''}</small>}
-     <div className="sniper-chart-command-frames" aria-label="ترجيح اتجاه الشموع وليس أمر دخول">
+     <div className="sniper-diagnostic-mini" aria-label="ترجيح اتجاه الشموع وليس أمر دخول">
        <span data-qannas-candle-direction="M5" data-side={m5Direction} title={openingForCurrent?'توقع محفوظ قبل الافتتاح، لا يتغير بعده':candleLean.reason}>
          <b style={{color:directionColor(m5Direction)}}>M5: {directionText(m5Direction)}</b>{' · '+(openingConflict?'تعارض السيولة مع التوقع':openingForCurrent&&directionReady?'قبل الافتتاح':m5Direction==='WAIT'?'لا ترجيح موثوق':candleLean.phase==='OPEN'?'أول دقيقة':'بعد البداية')}
        </span>
