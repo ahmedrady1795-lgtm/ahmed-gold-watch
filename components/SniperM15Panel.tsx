@@ -1585,11 +1585,12 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
          style={{display:'block',height:8,borderRadius:5,overflow:'hidden',
            background:displayedGold.buyPct!=null?
              'linear-gradient(to right,'+(displayedGold.displayStatus==='LAST'?'#728691':'#62e6b0')+' 0%,'+(displayedGold.displayStatus==='LAST'?'#728691':'#62e6b0')+' '+displayedGold.buyPct+'%,'+(displayedGold.displayStatus==='LAST'?'#475761':'#fa92a4')+' '+displayedGold.buyPct+'%,'+(displayedGold.displayStatus==='LAST'?'#475761':'#fa92a4')+' 100%)':'#293745'}}/>
+       <details className="qannas-flow-venues">
+         <summary>تفاصيل السيولة · {displayedGold.liveSources}/{GOLD_LIQUIDITY_SOURCE_COUNT}</summary>
        <div className="qannas-flow-mini" aria-label="شراء وبيع لحظي ومستمر">
          {([5,15,30,60] as const).map(seconds=>{const w=displayedGold.pressureWindows?.find(x=>x.seconds===seconds);return <div key={seconds} title={w?w.sources.length+' مصدر · '+w.count+' تنفيذ مرصود':'لا توجد عينة مؤهلة لهذه الفترة'}><small>{seconds}ث{w?' · '+w.sources.length:''}</small><b>{w?w.buyPct+'%':'—'}</b><b>{w?w.sellPct+'%':'—'}</b></div>;})}
        </div>
-       <details className="qannas-flow-venues">
-         <summary>المصادر {displayedGold.liveSources}/{GOLD_LIQUIDITY_SOURCE_COUNT}</summary>
+         <small>المصادر الموصولة</small>
          <div className="qannas-flow-venue-row"><small>المصدر</small><small>شراء</small><small>بيع</small><small title="مساهمة المصدر في المتوسط الموزون">الوزن</small></div>
          {GOLD_LIQUIDITY_SOURCES.map(source=>{
            const r=displayedGold.venueRatios?.find(v=>v.source===source);
@@ -2216,15 +2217,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
          {prewave.stage==='ABSORPTION_WATCH'?'امتصاص محتمل':prewave.stage==='WAVE_END'?(prewave.side==='BUY'?'نهاية هبوط؟':'نهاية صعود؟'):(prewave.side==='BUY'?'شراء مبكر':'بيع مبكر')} · بحثي
          {prewave.trigger!=null?' · '+n(prewave.trigger):''}
        </small>}
-     {ictDecision.h4!=='WAIT'&&<small title={ictDecision.reason}>ICT H4: {directionText(ictDecision.h4)} · H1: {directionText(ictDecision.h1)}{ictDecision.flowAligned?' · '+directionText(ictDecision.side):''}</small>}
-     <div className="sniper-chart-command-frames" aria-label="ترجيح اتجاه الشموع وليس أمر دخول">
-       <span data-qannas-candle-direction="M5" data-side={m5Direction} title={openingForCurrent?'توقع محفوظ قبل الافتتاح، لا يتغير بعده':candleLean.reason}>
-         <b style={{color:directionColor(m5Direction)}}>M5: {directionText(m5Direction)}</b>{' · '+(openingConflict?'تعارض السيولة مع التوقع':openingForCurrent&&directionReady?'قبل الافتتاح':m5Direction==='WAIT'?'لا ترجيح موثوق':candleLean.phase==='OPEN'?'أول دقيقة':'بعد البداية')}
-       </span>
-       <span data-qannas-candle-direction="M1" data-side={m1Direction} title="ميل كسر الدقيقة الحالية من الإغلاقات السابقة، لا يضمن لون الإغلاق أو الدخول"><b style={{color:directionColor(m1Direction)}}>ميل M1 الحالية: {directionText(m1Direction)}</b></span>
-       <span>{'M15 '+(entryTrend==='BUY'?'↑':entryTrend==='SELL'?'↓':'—')}</span>
-     </div>
-     <div className={'sniper-chart-liquidity is-'+liquidityReadout.state.toLowerCase()}
+     {asset==='BTC'&&<div className={'sniper-chart-liquidity is-'+liquidityReadout.state.toLowerCase()}
        data-qannas-liquidity-state={liquidityReadout.state}
        title={liquidityReadout.reason}>
        {asset!=='GOLD'&&<b>{liquidityReadout.label}</b>}
@@ -2234,12 +2227,20 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
        {(btcLiquidityLabel||btcCrossLabel)&&<small className="sniper-chart-gold-proxy"
          title={'رصد تنفيذ BTC وليس أمر دخول · '+(btcCrossFresh?.venues.map(v=>v.source+' Δ '+v.deltaPct.toFixed(1)+'% ('+v.trades+')').join(' | ')??'')}
          data-btc-tape-watch={tapeWatch?.kind} data-btc-cross={btcCrossFresh?.consensus}>{btcLiquidityLabel??btcCrossLabel}</small>}
-     </div>
+     </div>}
      {commandTrigger!=null&&<div className="sniper-chart-command-trigger">
        <span>تفعيل</span><b dir="ltr">{n(commandTrigger)}</b>
      </div>}
      <details className="sniper-chart-command-details">
-       <summary>المستويات والسبب</summary>
+        <summary>سبب الإشارة وتفاصيل الاتجاه</summary>
+     {ictDecision.h4!=='WAIT'&&<small title={ictDecision.reason}>ICT H4: {directionText(ictDecision.h4)} · H1: {directionText(ictDecision.h1)}{ictDecision.flowAligned?' · '+directionText(ictDecision.side):''}</small>}
+     <div className="sniper-chart-command-frames" aria-label="ترجيح اتجاه الشموع وليس أمر دخول">
+       <span data-qannas-candle-direction="M5" data-side={m5Direction} title={openingForCurrent?'توقع محفوظ قبل الافتتاح، لا يتغير بعده':candleLean.reason}>
+         <b style={{color:directionColor(m5Direction)}}>M5: {directionText(m5Direction)}</b>{' · '+(openingConflict?'تعارض السيولة مع التوقع':openingForCurrent&&directionReady?'قبل الافتتاح':m5Direction==='WAIT'?'لا ترجيح موثوق':candleLean.phase==='OPEN'?'أول دقيقة':'بعد البداية')}
+       </span>
+       <span data-qannas-candle-direction="M1" data-side={m1Direction} title="ميل كسر الدقيقة الحالية من الإغلاقات السابقة، لا يضمن لون الإغلاق أو الدخول"><b style={{color:directionColor(m1Direction)}}>ميل M1 الحالية: {directionText(m1Direction)}</b></span>
+       <span>{'M15 '+(entryTrend==='BUY'?'↑':entryTrend==='SELL'?'↓':'—')}</span>
+     </div>
        {goldMeter&&<small title={combinedGold.detail}>{liquidityReadout.label} · {crossLabel??goldPerpReadout?.label??goldProxyReadout?.label} · {combinedGold.sources.join(' / ')}{crossDetail?' · '+crossDetail:''}</small>}
        <small title="نموذج محلي من الشموع المغلقة؛ اختبار تاريخي منفصل زمنيًا وليس دقة تداول حي، ولا يصرح بالدخول">
          {'ML محلي تجريبي · '+(['m1','m5'] as const).map(h=>{
@@ -2274,13 +2275,13 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
    </aside>
      <ShortScalpStrip plan={scalpDisplay}/>
      {asset==='GOLD'&&<GoldDecisionAudit packet={goldDecisionAudit} source={String(x?.candleSource||'')} now={now}/>}
-     {asset==='GOLD'&&<GlobalGoldFlow now={now}/>}
      <small className="sniper-chart-source-note">
        شموع M5 فعلية · {String(x?.candleSource||'المصدر غير متاح')}
      </small>
+      <details className="sniper-hunt-advanced">
+      <summary>تفاصيل التحليل <span aria-hidden="true">＋</span></summary>
+     {asset==='GOLD'&&<GlobalGoldFlow now={now}/>}
      {asset==='GOLD'&&<GoldDepthHeatmap maps={goldPerp?.crossFlow?.heatmaps??[]} now={now} open={marketOpen}/>}
-     <details className="sniper-hunt-advanced">
-     <summary>المستويات والتشخيص <span aria-hidden="true">＋</span></summary>
      <SniperOrderFlowStrip data={flowObservation}/>
      {asset==='GOLD'&&visiblePreOpen?.proxy&&<small>{'قراءة '+(visiblePreOpen.proxySource||'PAXG فوري')+' وقت التوقع · '}{
        {BUY:'ضغط شراء',SELL:'ضغط بيع',NEUTRAL:'الدفتر والتنفيذ بلا اتجاه مشترك',
@@ -2303,7 +2304,6 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
      signal={currentSignalSide!=='WAIT'?currentSignalLabel:null}
      noForecastReason={!projected.ready?lifecycle:null}
      watchGuide={showWatchGuide?watchGuide:null}/>
-   </details>
    
       <details className="sniper-performance-drawer">
        <summary>نتيجة قنص M5{asset==='GOLD'&&
@@ -2425,22 +2425,10 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
          <small>مراقبة فقط · قمم وقيعان M15/H1 المغلقة · ليست TP مضمونًا</small>
        </>:<small>{watchMap.reason} · لا أهداف افتراضية</small>}
      </div>}
+      </details>
      </div>
      
    </div>
-   {/* Keep diagnostics short. All actionable context is already beside
-         the true M5 candles, with earlier BUY/SELL records on the SVG. */}
-    <details className="sniper-m15-diagnostics">
-      <summary>تفاصيل إضافية</summary>
-      <div className="sniper-diagnostic-mini">
-        <span>M1: <b>{nextM1.ready?nextM1.side:'WAIT'}</b></span>
-        <span>M15: <b>{entryTrend}</b></span>
-        <span>التدفق: <b>{actualFlowSameVenue?'عينة موثقة':'غير مؤكد'}</b></span>
-        <span>السيولة: <b>{liquidityMagnets.above||liquidityMagnets.below?
-          'قمم وقيعان مرصودة':'لا مستوى حاسم'}</b></span>
-        <small title={commandWhy}>{commandText} · قراءة فنية، ليست صفقة منفذة</small>
-      </div>
-    </details>
     {/* Preserve existing server-recorded GOLD/BTC early feeds, but keep them
         off the visible page. These update the SAME on-chart evidence. */}
     <div className="sniper-background-feeds" hidden aria-hidden="true">

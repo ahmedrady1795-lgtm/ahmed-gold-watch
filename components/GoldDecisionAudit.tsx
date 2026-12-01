@@ -23,7 +23,7 @@ export default function GoldDecisionAudit({packet,source,now}:{packet:Packet|nul
  const total=(k:'issued'|'firstHits'|'wrong'|'missed'|'scored')=>g.reduce((n,x)=>n+x[k],0);
  const old=!!packet&&now-packet.checkedAt>45000;
  return <details dir="rtl" className="sniper-hunt-advanced">
-  <summary>تقييم القناص · محاكاة {old?'· آخر قراءة':packet?'· '+total('scored')+' نتيجة':'· لا توجد قراءة'}</summary>
+  <summary>تقييم القناص · محاكاة {packet?'✓ '+total('firstHits')+' / × '+total('wrong')+' / ضائعة '+total('missed'):'لا قراءة'}{old?' · آخر قراءة':''}</summary>
   <small>قرارات ثابتة قبل افتتاح M5. لا صفقات حقيقية ولا إعادة حساب الإشارات القديمة.</small>
   {packet&&<><div style={{display:'flex',flexWrap:'wrap',gap:10,fontSize:12}}><span>إشارات {total('issued')}</span><span>صحيح {total('firstHits')}</span><span>خطأ {total('wrong')}</span><span>فرص ضائعة {total('missed')}</span></div>
    {r&&<div style={{overflowX:'auto'}}><table style={{width:'100%',fontSize:11,borderCollapse:'collapse'}}><thead><tr><th>الاستراتيجية</th><th>العينة</th><th>ربح/خسارة R</th><th>المرجع R</th></tr></thead><tbody>{r.groups.map(x=><tr key={x.name}><td>{label[x.name]}</td><td>{x.all.n}</td><td>{x.all.n?x.all.netR.toFixed(2):'—'}</td><td>{x.all.n?x.all.baselineR.toFixed(2):'—'}</td></tr>)}</tbody></table>

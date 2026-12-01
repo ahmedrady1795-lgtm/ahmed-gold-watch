@@ -3,7 +3,7 @@ import {mergeMarketMemory,mergeBtcMarketMemory} from '../lib/gold-market-memory.
 import fs from 'node:fs/promises';
 import {emptyGoldLeadLedger,safeGoldLeadLedger,mergeGoldLeadLedger,goldLeadScore}
  from '../lib/gold-preparation-lead.ts';
-const path='archive/gold-preparation-lead.json',max=6000000;
+const path='archive/gold-preparation-lead.json',max=32000000;
 const endpoint='https://ahmed-gold-watch-free.onrender.com/api/gold-radar?leadArchive=1';
 async function main(){
  const now=Date.now();let local=emptyGoldLeadLedger(),savedRows=[],savedWithheld=[],savedMemory=[],savedBtcMemory=[];

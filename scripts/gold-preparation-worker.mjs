@@ -2,7 +2,7 @@ import {combineGoldLiquidity,retainGoldVenueSamples} from '../lib/gold-liquidity
 import {mergeOpeningAudit,settleOpeningAudit,openingAdaptiveChoice} from '../lib/gold-opening-audit.ts';
 import fs from 'node:fs/promises';
 import {nextGoldOpeningCall,validOpeningCall,goldOpeningRegime} from '../lib/gold-opening-call.ts';
-import {captureMarketMemory,settleMarketMemory,mergeMarketMemory} from '../lib/gold-market-memory.ts';
+import {captureMarketMemory,settleMarketMemory,mergeMarketMemory,GOLD_MEMORY_LIMIT} from '../lib/gold-market-memory.ts';
 import {localCandleMl} from '../lib/local-candle-ml.ts';
 import {sidecarWorkAllowed,goldObserverWorkWindow} from '../lib/render-free-viewer-lease.ts';
 import {goldMarketSession} from '../lib/gold-market-session.ts';
@@ -84,7 +84,7 @@ async function init(){
  try{packaged=JSON.parse(await fs.readFile('archive/gold-preparation-lead.json','utf8'));}catch{}
  try{
    const r=await fetch(checkpoint+'?restore='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(6500)});
-   if(r.ok){const text=await r.text();if(text.length<6e6)remote=JSON.parse(text);}
+   if(r.ok){const text=await r.text();if(text.length<32e6)remote=JSON.parse(text);}
  }catch{}
  openingAudit=mergeOpeningAudit(Date.now(),packaged?.openingAudit,remote?.openingAudit,openingAudit);
  await atomic(openingAuditPath,openingAudit);
@@ -176,13 +176,14 @@ async function observe(){
     console.info('[GOLD-MARKET-MEMORY] OBSERVED',JSON.stringify(snapshot));
   }
   if(JSON.stringify(memoryNext)!==JSON.stringify(memory)){
+    const previousById=new Map(memory.map(e=>[e.source+'|'+e.target,e]));
     for(const e of memoryNext){
-      const old=memory.find(x=>x.target===e.target&&x.source===e.source);
+      const old=previousById.get(e.source+'|'+e.target);
       if(old?.outcome==='PENDING'&&e.outcome!=='PENDING')
         console.info('[GOLD-MARKET-MEMORY] SETTLED',JSON.stringify(e));
     }
-    await atomic(memoryPath,memoryNext.slice(-2016));
-    memory=memoryNext.slice(-2016);
+    await atomic(memoryPath,memoryNext.slice(-GOLD_MEMORY_LIMIT));
+    memory=memoryNext.slice(-GOLD_MEMORY_LIMIT);
   }
   let opening=feedFresh?nextGoldOpeningCall(openingCall,now,g,q,previousQuotes,flow,true):null;
   if(openingWork&&now-lastFlowReport>=15000){

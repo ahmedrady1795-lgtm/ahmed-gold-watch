@@ -133,11 +133,12 @@ function validRow(r:any,now:number,sources:readonly string[]):r is MarketMemoryR
  r.high>=Math.max(r.open,r.close)&&r.low<=Math.min(r.open,r.close)&&
  r.direction===(r.close>r.open?'BUY':r.close<r.open?'SELL':'FLAT');
 }
-function mergeMemoryForSources(now:number,sources:readonly string[],...inputs:unknown[]):MarketMemoryRow[]{
+export const GOLD_MEMORY_LIMIT=7200;
+function mergeMemoryForSources(now:number,sources:readonly string[],limit:number,...inputs:unknown[]):MarketMemoryRow[]{
  const map=new Map<string,MarketMemoryRow>();
  for(const input of inputs){
    if(!Array.isArray(input))continue;
-   for(const r of input.slice(-2016)){
+   for(const r of input.slice(-limit)){
      if(!validRow(r,now,sources))continue;
      const key=r.source+'|'+r.target,prior=map.get(key);
      if(prior){
@@ -150,7 +151,7 @@ function mergeMemoryForSources(now:number,sources:readonly string[],...inputs:un
      }else map.set(key,r);
    }
  }
- return [...map.values()].sort((a,b)=>a.target-b.target).slice(-2016);
+ return [...map.values()].sort((a,b)=>a.target-b.target).slice(-limit);
 }
 export function compressionShadowReport(rows:readonly MarketMemoryRow[]){
  const seen=new Set<string>();
@@ -235,5 +236,5 @@ export function marketMemoryReport(rows:readonly MarketMemoryRow[]){
  }),compressionShadow:compressionShadowReport(rows),ictShadow:ictShadowReport(rows),prewave:prewaveReport(rows),edgeChallenge:goldEdgeReport(rows),edgeVariants:goldVariantReport(rows),unified:unifiedGoldReport(rows),scope:'FORWARD_RESEARCH_NO_TRADE_PROFIT'};
 }
 
-export function mergeMarketMemory(now:number,...inputs:unknown[]){return mergeMemoryForSources(now,['Biquote · MT5 XAUUSD candles','Deriv · XAUUSD'],...inputs);}
-export function mergeBtcMarketMemory(now:number,...inputs:unknown[]){return mergeMemoryForSources(now,['Kraken XBT/USD · fresh-candle fallback','Coinbase BTC-USD · extended M1'],...inputs);}
+export function mergeMarketMemory(now:number,...inputs:unknown[]){return mergeMemoryForSources(now,['Biquote · MT5 XAUUSD candles','Deriv · XAUUSD'],GOLD_MEMORY_LIMIT,...inputs);}
+export function mergeBtcMarketMemory(now:number,...inputs:unknown[]){return mergeMemoryForSources(now,['Kraken XBT/USD · fresh-candle fallback','Coinbase BTC-USD · extended M1'],2016,...inputs);}

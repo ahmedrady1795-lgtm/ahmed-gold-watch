@@ -61,3 +61,9 @@ assert.equal(Number.isNaN(prewaveObservedQuotes([{...oldTick,source:'other'},mid
 assert.equal(Number.isNaN(prewaveObservedQuotes([{...oldTick,sourceTime:now-22000},middleTick],q,now)[0].at),true);
 assert.equal(Number.isNaN(prewaveObservedQuotes([{...oldTick,sourceTime:oldTick.fetchedAt+1},middleTick],q,now)[0].at),true);
 console.log('PASS prospective quote sequence retains original observation times and rejects stale/foreign/future-at-receipt quotes');
+
+const {GOLD_MEMORY_LIMIT}=await import('../lib/gold-market-memory.ts');
+assert.equal(GOLD_MEMORY_LIMIT,7200);
+const memoryRows=Array.from({length:7201},(_,i)=>{const t=target+i*300000;return {...snap,target:t,observedAt:t-20000,quoteAt:t-21000};});
+const retained=mergeMarketMemory(memoryRows.at(-1).target,memoryRows);assert.equal(retained.length,7200);assert.equal(retained[0].target,target+300000);
+console.log('PASS expanded GOLD research retention, bounded to 7200 genuine windows');
