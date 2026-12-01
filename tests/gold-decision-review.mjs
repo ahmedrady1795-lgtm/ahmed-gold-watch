@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {goldDecisionReview,goldDecisionMarkers} from '../lib/gold-decision-review.ts';
+const target=Date.parse('2026-12-01T12:00:00Z'),at=target-20000,now=target+303000;
+const plan={version:'GOLD_UNIFIED_V1',issuedAt:at,tradeAuthorized:false,side:'SELL',setup:'EXHAUSTION',baseline:'BUY',reference:100,atr:1,spread:.1,contextBasis:'H1'};
+const decision={plan,wave:'END_UP',result:{status:'SCORED',model:{exit:'TARGET',grossR:1.25,netR:1.1,ambiguous:false},baseline:{exit:'STOP',grossR:-1,netR:-1.15,ambiguous:false}}};
+const row={source:'XAU',target,observedAt:at,mid:100,atr:1,spread:.1,outcome:'SETTLED',settledAt:now,unifiedDecision:decision};
+const r=goldDecisionReview([row,row],now).sources[0];assert.equal(r.groups.find(x=>x.name==='UNIFIED').all.n,1);assert.equal(r.candidate,null);assert.equal(r.eligibleForLive,false);
+assert.equal(goldDecisionReview([row],target).sources[0].groups.find(x=>x.name==='UNIFIED').all.n,0);
+assert.equal(goldDecisionMarkers([row,row],now).length,1);assert.equal(goldDecisionMarkers([row],now)[0].issuedAt,at);assert.equal(goldDecisionMarkers([row],now)[0].price,100);
+assert.equal(goldDecisionMarkers([row],at-1).length,0);assert.equal(goldDecisionMarkers([{...row,unifiedDecision:{...decision,plan:{...plan,reference:101}}}],now).length,0);
+assert.equal(goldDecisionMarkers([{...row,unifiedDecision:{...decision,plan:{...plan,side:'BUY'}}}],now).length,0);
+console.log('PASS research-only review, deduplicated frozen wave markers, future and mismatched markers rejected');

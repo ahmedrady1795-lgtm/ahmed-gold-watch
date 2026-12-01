@@ -14,6 +14,7 @@ import SniperM15Summary from './SniperM15Summary';
 import IctH4Chart from './IctH4Chart';
 import ShortScalpStrip from './ShortScalpStrip';
 import GlobalGoldFlow from './GlobalGoldFlow';
+import GoldDecisionAudit,{useGoldDecisionAudit} from './GoldDecisionAudit';
 import {liveQuoteStatus,shortScalpDisplay,type ShortSetup} from '../lib/short-scalp-display';
 import {assessPrewave,type PrewaveFlow} from '../lib/sniper-prewave';
 import {analyzeIctH4,assessIctDecision} from '../lib/ict-h4-context';
@@ -126,6 +127,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
  const onGoldScalpEarly=useCallback((v:GoldLocalWatchView|null)=>
    setGoldScalpEarly(v),[]);
  const asset=assetView==='ALL'?chosen:assetView;
+ const goldDecisionAudit=useGoldDecisionAudit(asset==='GOLD');
  // Optional context has its own cadence; never wait for AI services to draw signals.
  const [contextPacket,setContextPacket]=useState<{asset:'GOLD'|'BTC';news:any;observedAt:number;sentiment:SentimentReading|null}|null>(null);
  useEffect(()=>{
@@ -2055,6 +2057,11 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
          asset={asset} source={String(x?.candleSource||'')}
          from={trueHistory[0]?.time??now} now={now} left={left} split={split}
          end={end} top={plotTop} bottom={plotBottom} py={py} timeX={timeX}/>
+       {asset==='GOLD'&&goldDecisionAudit?.markers.filter(r=>r.source===String(x?.candleSource||'')&&r.issuedAt<=now&&r.price>=lo&&r.price<=hi&&trueHistory.some(b=>b.time<=r.issuedAt&&r.issuedAt<b.time+300000)).map(r=>{
+         const px=timeX(r.issuedAt),y=py(r.price),color=r.side==='BUY'?'#71e4c0':'#ff9bb0';
+         const label=r.wave==='END_UP'?'نهاية صعود؟':r.wave==='END_DOWN'?'نهاية هبوط؟':r.side+' (اختبار)';
+         return <g key={r.id} data-unified-issued-at={r.issuedAt} data-unified-paper="true"><title>{label+' · محاكاة · '+new Date(r.issuedAt).toLocaleTimeString('en-GB',{timeZone:'Asia/Dubai'})+' · '+n(r.price)}</title><circle cx={px} cy={y} r="3" fill={color} stroke="#07111b" strokeWidth="1"/><text x={px} y={clamp(y+(r.side==='BUY'?14:-10),plotTop+12,plotBottom-5)} textAnchor="middle" direction="rtl" fontSize="8.5" fontWeight="800" fill={color} stroke="#07111b" strokeWidth="2.5" paintOrder="stroke">{label}</text></g>;
+       })}
        {[...chartCalls.values()].map(r=>{
          const index=trueHistory.findIndex(b=>b.time===r.target);
          const current=r.target===visiblePreOpen?.target;
@@ -2266,6 +2273,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
        marketOpen={marketOpen} onSignal={onChartLead} compact/>
    </aside>
      <ShortScalpStrip plan={scalpDisplay}/>
+     {asset==='GOLD'&&<GoldDecisionAudit packet={goldDecisionAudit} source={String(x?.candleSource||'')} now={now}/>}
      {asset==='GOLD'&&<GlobalGoldFlow now={now}/>}
      <small className="sniper-chart-source-note">
        شموع M5 فعلية · {String(x?.candleSource||'المصدر غير متاح')}
