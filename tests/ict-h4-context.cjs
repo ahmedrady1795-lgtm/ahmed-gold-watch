@@ -59,3 +59,11 @@ const extraFlow={...pressure,historyReady:false,sources:[...ids,'Kraken PAXG/USD
 assert.equal(assessIctDecision(ctx,{...sale,flow:extraFlow}).side,'SELL');
 assert.equal(assessIctDecision(ctx,{...sale,flow:{...extraFlow,persistentBuyPct:80}}).side,'WAIT');
 console.log('PASS ICT qualified persistent source cohort and opposing long pressure guard');
+
+for(const e of [...lean.events,...lean.internalEvents])assert.ok(e.originTime<e.time&&e.at<=t+64*H);
+const chart=fs.readFileSync('components/IctH4Chart.tsx','utf8');
+assert.match(chart,/xAt\(e.originTime\)/);
+assert.match(chart,/rows=s.h4.slice\(-80\)/);
+assert.match(chart,/decision\?\.stage!=='INVALIDATED'/);
+assert.match(chart,/rows.findIndex\(b=>b.time>=z.at\)/);
+console.log('PASS ICT confirmed event anchors, historical zone start and conditional path guards');
