@@ -2,6 +2,7 @@ import {readPaxgFlow,readBybitGoldPerp,readBinanceGoldPerp,readOkxGoldPerp,okxGo
 import {independentFlowSlot,collectIndependentFlow,newVenueHistory,updateVenueHistory,recentGoldExecutionRows,observeBook,compareGoldVenues,observeLeadLag,type LeadPoint,type FlowPrint,type VenueEvidence,recordDepthFrame,readDepthHeatmap,observeGoldDepthPreparation,type DepthFrame} from '../../../lib/gold-flow-history';
 import {goldStreamSnapshot,type GoldStreamVenue} from '../../../lib/gold-perp-stream';
 import {spotBackoffMs} from '../../../lib/binance-cooldown';
+import {sampleExtraGoldVenues} from '../../../lib/gold-extra-venues';
 export const dynamic='force-dynamic';
 export const runtime='nodejs';
 type Venue='bybit'|'binance'|'okx';
@@ -107,6 +108,7 @@ function streamSample(venue:GoldStreamVenue,now:number){
 }
 async function sample():Promise<PaxgFlow>{
  const started=Date.now(),by=streamSample('bybit',started),ok=streamSample('okx',started);
+ const researchSources=sampleExtraGoldVenues(started);
  // When a streaming tape is ready, REST still warms depth/fallback but
  // cannot delay the available execution tape. Exactly one vote per venue.
  if(by.sample||ok.sample)for(const slot of slots)void slot.refresh(started);else await collectIndependentFlow(slots);
@@ -138,7 +140,7 @@ async function sample():Promise<PaxgFlow>{
  while(points.length&&(points.length>61||now-points[0].at>300000))points.shift();
  const lead=observeLeadLag(points,now);
  const primary=fresh[0]?.flow??{side:'UNAVAILABLE' as const,observedAt:now,tradeAt:0,count:0,source:'Gold perpetual unavailable'};
- return {...primary,venueSamples:fresh.map(x=>x.flow),crossFlow:{venues:fresh.map(x=>x.evidence),
+ return {...primary,venueSamples:fresh.map(x=>x.flow),crossFlow:{venues:fresh.map(x=>x.evidence),researchSources,
    heatmaps:[readDepthHeatmap(depthHistory.bybit,'Bybit XAUUSDT perpetual',now),
      readDepthHeatmap(depthHistory.binance,'Binance XAUUSDT perpetual',now),readDepthHeatmap(depthHistory.okx,'OKX XAUUSDT perpetual',now)].filter((v):v is NonNullable<typeof v>=>v!==null),
    preparation:[observeGoldDepthPreparation(depthHistory.bybit,a?.flow??null,now),

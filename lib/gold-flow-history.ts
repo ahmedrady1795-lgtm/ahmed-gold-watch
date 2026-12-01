@@ -1,6 +1,7 @@
 /** Finite public gold perpetual samples, not COMEX or global capital flows.
  * Separate venue units; never add contracts across venues. */
 import type {PaxgFlow} from './paxg-flow';
+import type {ExtraGoldReading} from './gold-extra-venues';
 export type FlowPrint={id:string;at:number;qty:number;buy:boolean;price?:number};
 export type BookObservation={at:number;bid:number;ask:number;bidWall:number;askWall:number};
 export type VenueHistory={
@@ -13,7 +14,7 @@ export type VenueEvidence={source:string;asOf:number;count:number;spanSeconds:nu
 export type LeadPoint={at:number;a:number;b:number};
 export type GoldCrossFlow={
  venues:VenueEvidence[];consensus:'BUY'|'SELL'|'CONFLICT'|'INSUFFICIENT';
- leader:'Bybit'|'Binance'|null;leadPairs:number;actionable:false;heatmaps?:GoldDepthHeatmap[];preparation?:GoldDepthPreparation[];
+ leader:'Bybit'|'Binance'|null;leadPairs:number;actionable:false;researchSources?:ExtraGoldReading[];heatmaps?:GoldDepthHeatmap[];preparation?:GoldDepthPreparation[];
 };
 export const newVenueHistory=():VenueHistory=>({prints:new Map(),book:null});
 export function updateVenueHistory(state:VenueHistory,source:string,now:number,

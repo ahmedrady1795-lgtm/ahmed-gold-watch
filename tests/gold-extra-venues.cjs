@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript');
+const ex={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/gold-extra-venues.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,{exports:ex});
+const {parseExtraGoldTape,extraGoldReading}=ex,now=1800000000000;
+const g=[{id:1,contract:'XAU_USDT',create_time_ms:now-3000,size:'2',price:'3500'},{id:2,contract:'XAU_USDT',create_time_ms:now-2000,size:'-1',price:'3500'},{id:3,contract:'XAU_USDT',create_time_ms:now-1000,size:'1',price:'3501'}];
+const a=parseExtraGoldTape('Gate XAU',[...g,g[0],{...g[0],id:4,contract:'BTC_USDT'},{...g[0],id:5,create_time_ms:now+1}],now);
+assert.equal(a.count,3);assert.equal(a.buyPct,75);assert.equal(a.sellPct,25);
+assert.equal(parseExtraGoldTape('Gate XAU',[...g,{...g[0],size:'-200'}],now),null);
+assert.equal(parseExtraGoldTape('Gate XAU',g,now+11000),null);
+const b={code:'00000',data:g.map((r,i)=>({tradeId:String(r.id),symbol:'XAUUSDT',ts:String(r.create_time_ms),side:i===1?'sell':'buy',size:String(Math.abs(Number(r.size))),price:r.price}))};
+assert.equal(parseExtraGoldTape('Bitget XAU',b,now).buyPct,75);
+assert.equal(parseExtraGoldTape('Bitget XAU',{...b,data:b.data.map(r=>({...r,symbol:'BTCUSDT'}))},now),null);
+assert.equal(extraGoldReading('Gate XAU',a,null,now).executionWeight,0);
+assert.equal(extraGoldReading('Gate XAU',a,null,now+11000).status,'STALE');
+console.log('PASS independent candidate venue ratios, signed taker size, correct instrument, duplicates and stale isolation');

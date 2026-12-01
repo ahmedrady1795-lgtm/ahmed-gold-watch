@@ -32,6 +32,7 @@ jobs:
       - run: node tests/paxg-multivenue-route.cjs
       - run: node tests/gold-liquidity-continuity.cjs && node tests/gold-spot-flow-history.cjs
       - run: node tests/global-gold-flow.cjs
+      - run: node tests/gold-extra-venues.cjs
       - run: node tests/btc-orderflow.cjs
       - run: node tests/btc-kraken-taker-flow.cjs
       - run: node tests/btc-liquidity-executed-flow.cjs
