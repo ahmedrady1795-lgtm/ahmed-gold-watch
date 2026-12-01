@@ -113,13 +113,13 @@ export default function SniperOpportunityMarkers(p:Props){
  for(const r of shown.filter(r=>r.quality==='SETUP')){
    const chosen=placeLabel(p.timeX(r.issuedAt),p.py(r.priceAt),48,16,
      r.side==='BUY'?29:-29);
-   breakLabels.set(r.id,chosen??{x:p.timeX(r.issuedAt),y:fit(p.py(r.priceAt)+(r.side==='BUY'?12:-12))});
+   if(chosen)breakLabels.set(r.id,chosen);
  }
  // Keep real historical PRE-break observations labelled by direction,
  // even if they have expired or failed. Do not retroactively call them trades.
- for(const r of earlyShown.filter(r=>!nearCurrent(r)&&(!p.compactObservations||currentEarly(r))).slice(0,1)){
+ for(const r of earlyShown.filter(r=>!nearCurrent(r)).slice(0,p.compactObservations?2:4)){
    const px=p.timeX(r.issuedAt),py=p.py(r.priceAt);
-   const chosen=placeLabel(px,py,48,16,r.side==='BUY'?22:-22);
+   const chosen=placeLabel(px,py,72,18,r.side==='BUY'?26:-26);
    if(chosen)earlyLabels.set(r.id,chosen);
  }
  // Do not call a FOLLOW or CLOSE observation a fresh BUY/SELL alert.
@@ -198,9 +198,9 @@ export default function SniperOpportunityMarkers(p:Props){
            stroke={ink} strokeWidth=".7" strokeOpacity=".55"/>
          <text x={earlyLabels.get(r.id)!.x}
            y={earlyLabels.get(r.id)!.y+3} textAnchor="middle"
-           direction="rtl" fontSize="9" fontWeight="800" fill={ink}
+           direction="rtl" fontSize="11" fontWeight="900" fill={ink}
            stroke="#07111b" strokeWidth="2.6" paintOrder="stroke">
-           {(current?'ترقب ':'رصد سابق ')+(buy?'شراء':'بيع')+(ended?' ×':'')}
+           {(buy?'شراء مبكر؟':'بيع مبكر؟')+(ended?' ×':'')}
          </text>
        </>}
      </g>;
@@ -233,8 +233,8 @@ export default function SniperOpportunityMarkers(p:Props){
          stroke={ink} strokeWidth="1"/>}
        <circle cx={x} cy={y} r="3" fill={ink}/>
        {placement&&<text x={labelX} y={labelY+3}
-         textAnchor="middle" direction="rtl" fontSize="9"
-         fontWeight="800" fill={ink} stroke="#07111b"
+         textAnchor="middle" direction="rtl" fontSize="11"
+         fontWeight="900" fill={ink} stroke="#07111b"
          strokeWidth="2.6" paintOrder="stroke">
          {label+(r.status==='TARGET'?' ✓':r.status==='STOP'?' ×':'')}
        </text>}
@@ -265,7 +265,7 @@ export default function SniperOpportunityMarkers(p:Props){
        <line x1={x} x2={x} y1={y} y2={labelY}
          stroke={ink} strokeOpacity=".55" strokeWidth=".7"/>
        <text x={x} y={labelY-8} textAnchor="start" direction="rtl"
-         fontSize="9.5" fontWeight="900" fill={ink}
+         fontSize="12" fontWeight="900" fill={ink}
          stroke="#07111b" strokeWidth="2.8" paintOrder="stroke">
          {label}</text>
      </g>;
