@@ -592,7 +592,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
    marketOpen&&m.historyFresh&&m.sniper.view.priceFresh&&!providerTransition&&Boolean(x?.candleSource)),
    [asset,x?.candleSource,m.candles,now,marketOpen,m.historyFresh,m.sniper.view.priceFresh,providerTransition]);
  const combinedGold=useMemo(()=>combineGoldLiquidity(goldPerp,paxg,now,asset==='GOLD'&&marketOpen),[goldPerp,paxg,now,asset,marketOpen]);
- const ictDecision=useMemo(()=>showIctH4?assessIctDecision(analyzeIctH4(x?.chartHigherFrames?.h1,now),{now,price:price??null,quoteAt:typeof liveQuote?.sourceTime==='number'?liveQuote.sourceTime:null,sourceReady:marketOpen&&Boolean(m.sniper.view.priceFresh)&&!providerTransition&&!historicalOnly,m1:m.candles,m5:x?.chartHigherFrames?.m5,flow:asset==='GOLD'?combinedGold:null}):undefined,[showIctH4,x?.chartHigherFrames?.h1,x?.chartHigherFrames?.m5,now,price,liveQuote?.sourceTime,marketOpen,m.sniper.view.priceFresh,providerTransition,historicalOnly,m.candles,asset,combinedGold]);
+ const ictDecision=useMemo(()=>assessIctDecision(analyzeIctH4(x?.chartHigherFrames?.h1,now),{now,price:price??null,quoteAt:typeof liveQuote?.sourceTime==='number'?liveQuote.sourceTime:null,sourceReady:marketOpen&&Boolean(m.sniper.view.priceFresh)&&!providerTransition&&!historicalOnly,m1:m.candles,m5:x?.chartHigherFrames?.m5,flow:asset==='GOLD'?combinedGold:null}),[x?.chartHigherFrames?.h1,x?.chartHigherFrames?.m5,now,price,liveQuote?.sourceTime,marketOpen,m.sniper.view.priceFresh,providerTransition,historicalOnly,m.candles,asset,combinedGold]);
  const lastGoldLiquidity=useRef<GoldCombinedLiquidity|null>(null);
  useEffect(()=>{
    if(asset!=='GOLD'||!marketOpen){lastGoldLiquidity.current=null;return;}
@@ -1488,9 +1488,21 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
     targets:commandM1?movementSignal.targets:commandTarget!=null?[commandTarget]:[],
     horizon:commandM1?1:5,
     issuedAt:commandM1?movementSignal.sourceAt:commandGold?goldSpotPlan!.issuedAt:commandM5?m5Cue.asOf:null}:null;
- const scalpDisplay=shortScalpDisplay({now,quote:livePriceState,setup:shortSetup,
-   bars:shortSetup?.horizon===1?m.candles:x?.chartHigherFrames?.m5,conflict,
-   spread:typeof liveQuote?.ask==='number'&&typeof liveQuote?.bid==='number'&&liveQuote.bid>0&&liveQuote.ask>liveQuote.bid?liveQuote.ask-liveQuote.bid:null});
+ // Select complete, still-ahead plans, not merely the first directional cue.
+ const scalpSpread=typeof liveQuote?.ask==='number'&&typeof liveQuote?.bid==='number'&&liveQuote.bid>0&&liveQuote.ask>liveQuote.bid?liveQuote.ask-liveQuote.bid:null;
+ const evaluateScalp=(setup:ShortSetup|null)=>shortScalpDisplay({now,quote:livePriceState,setup,
+   bars:setup?.horizon===1?m.candles:x?.chartHigherFrames?.m5,
+   conflict:conflict||Boolean(setup&&asset==='GOLD'&&goldSignalConflict(setup.side,combinedGold,
+     [candidateSide,ictDecision.flowAligned?ictDecision.side:null,waveEnd?.side])),spread:scalpSpread});
+ const scalpCandidates:ShortSetup[]=[];
+ if(shortSetup)scalpCandidates.push(shortSetup);
+ if(commandFastLive&&!commandConfirmed&&cuePrebreak&&m5Cue.side!=='WAIT'&&m5Cue.trigger!=null&&m5Cue.invalidation!=null&&m5Cue.side!==extendedSide)
+   scalpCandidates.push({side:m5Cue.side,entry:m5Cue.trigger,stop:m5Cue.invalidation,targets:[],horizon:5,issuedAt:m5Cue.asOf});
+ if(commandFastLive&&!commandConfirmed&&goldSpotPlan)
+   scalpCandidates.push({side:goldSpotPlan.side,entry:goldSpotPlan.trigger,stop:goldSpotPlan.invalidation,targets:goldSpotPlan.target!=null?[goldSpotPlan.target]:[],horizon:5,issuedAt:goldSpotPlan.issuedAt});
+ if(commandFastLive&&!commandConfirmed&&prewave?.stage==='PREBREAK'&&prewave.side!==extendedSide)
+   scalpCandidates.push({side:prewave.side,entry:prewave.trigger,stop:prewave.invalidation,targets:[],horizon:5,issuedAt:prewave.issuedAt});
+ const scalpDisplay=scalpCandidates.map(evaluateScalp).find(plan=>plan.ready)??evaluateScalp(shortSetup);
  const commandText=String(commandWhy||'').split(' · ')[0].slice(0,68);
  // Opportunity labels use the live observer and its immutable issued records.
  const earlyMarkerVisible=Boolean(!conflict&&goldSpotPlan&&goldSpotPlan.trigger>=lo&&goldSpotPlan.trigger<=hi);
@@ -2169,13 +2181,14 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
        </div>}
      <div className="sniper-chart-command-head">
        <small>{visiblePreOpen?'الرصد الحالي':'M1/M5'}</small>
-       <strong>{waveEnd?(waveEnd.side==='SELL'?'نهاية صعود؟':'نهاية هبوط؟'):commandConfirmed?(commandSide==='BUY'?'شراء':'بيع'):commandWatch?(commandSide==='BUY'?'شراء مشروط':'بيع مشروط'):commandFollowing?'الحركة بدأت':'لا فرصة مؤهلة'}</strong>
+       <strong>{waveEnd?(waveEnd.side==='SELL'?'نهاية صعود؟':'نهاية هبوط؟'):commandConfirmed?(commandSide==='BUY'?'شراء':'بيع'):conflict?'تعارض الاتجاه':commandWatch?(commandTrigger!=null?(commandSide==='BUY'?'شراء مشروط':'بيع مشروط'):(commandSide==='BUY'?'ميل صاعد':'ميل هابط')):commandFollowing?'الحركة بدأت':'لا فرصة مؤهلة'}</strong>
      </div>
      {prewave&&['PREBREAK','WAVE_END','ABSORPTION_WATCH'].includes(prewave.stage)&&
        <small role="status" data-prewave-stage={prewave.stage} style={{color:directionColor(prewave.side)}} title={prewave.reason}>
          {prewave.stage==='ABSORPTION_WATCH'?'امتصاص محتمل':prewave.stage==='WAVE_END'?(prewave.side==='BUY'?'نهاية هبوط؟':'نهاية صعود؟'):(prewave.side==='BUY'?'شراء مبكر':'بيع مبكر')} · بحثي
          {prewave.trigger!=null?' · '+n(prewave.trigger):''}
        </small>}
+     {ictDecision.h4!=='WAIT'&&<small title={ictDecision.reason}>ICT H4: {directionText(ictDecision.h4)} · H1: {directionText(ictDecision.h1)}{ictDecision.flowAligned?' · '+directionText(ictDecision.side):''}</small>}
      <div className="sniper-chart-command-frames" aria-label="ترجيح اتجاه الشموع وليس أمر دخول">
        <span data-qannas-candle-direction="M5" data-side={m5Direction} title={openingForCurrent?'توقع محفوظ قبل الافتتاح، لا يتغير بعده':candleLean.reason}>
          <b style={{color:directionColor(m5Direction)}}>M5: {directionText(m5Direction)}</b>{' · '+(openingConflict?'تعارض السيولة مع التوقع':openingForCurrent&&directionReady?'قبل الافتتاح':m5Direction==='WAIT'?'لا ترجيح موثوق':candleLean.phase==='OPEN'?'أول دقيقة':'بعد البداية')}
