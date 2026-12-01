@@ -52,3 +52,9 @@ const recovered=combineGoldLiquidity({...a,executionHistory:staleHistory,crossFl
 assert.equal(recovered.buyPct,68);
 assert.equal(recovered.historyReady,true);
 console.log('PASS: freshest qualified execution history wins');
+
+const twoHist=combineGoldLiquidity({...a,executionHistory:history,venueSamples:[{...b,executionHistory:{...history,source:b.source}}]},null,now,true);
+assert.equal(twoHist.persistentBuyPct,80);assert.equal(twoHist.persistentSources,2);assert.equal(twoHist.persistentSourceIds.length,2);
+assert.equal(twoHist.fastBuyPct,25);assert.equal(recovered.persistentBuyPct,undefined);
+assert.equal(goldLiquidityDisplay(gone,twoHist,now+12000,true).persistentBuyPct,undefined);
+console.log('PASS fast execution separated from qualified long pressure; no stale live pressure');
