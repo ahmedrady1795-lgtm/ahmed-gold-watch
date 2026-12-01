@@ -6,7 +6,7 @@ import {observedForwardReach} from './scalp-selection';
 type Direction='BUY'|'SELL'|'WAIT';
 export type EarlyExecutionLead={
  status:'STALE'|'WAIT'|'EARLY_WATCH'|'COST_BLOCKED'|'VENUE_CONFLICT'|'LATE'|'ENTRY_CANDIDATE';
- side:Direction;setup:'SWEEP_RECLAIM'|'ABSORPTION'|'NONE';
+ side:Direction;setup:'SWEEP_RECLAIM'|'ABSORPTION'|'COMPRESSION'|'NONE';
  researchOnly:true;brokerExecutionVerified:false;
  issuedFromClosedM1At:number|null;checkedAt:number;
  score:number;entryType:'BUY_LIMIT'|'SELL_LIMIT'|null;
