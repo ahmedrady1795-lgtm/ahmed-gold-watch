@@ -16,6 +16,12 @@ async function json(venue:Venue,url:string){
  if(!r.ok){
    retryAt[venue][kind]=Math.max(retryAt[venue][kind],Date.now()+
      (r.status===429||r.status===418?Math.max(60000,spotBackoffMs(r.status,r.headers.get('retry-after'))):60000));
+   // Binance rate limits apply to the shared egress IP, not just this endpoint.
+   if(venue==='binance'&&(r.status===418||r.status===429)){
+     const until=retryAt[venue][kind];
+     retryAt.binance.book=Math.max(retryAt.binance.book,until);
+     retryAt.binance.tape=Math.max(retryAt.binance.tape,until);
+   }
    failures[key]='HTTP_'+r.status;
    throw Error('public data unavailable');
  }
