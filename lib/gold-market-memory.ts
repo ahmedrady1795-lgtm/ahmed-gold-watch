@@ -4,6 +4,7 @@ import {goldOpeningRegime,type GoldRegime,type OpeningSide} from './gold-opening
 import {acceptGoldPulse} from './gold-tick-quality.ts';
 import {goldQuoteMatchesCandles} from './gold-preparation-lead.ts';
 import type {GoldCombinedLiquidity} from './gold-liquidity-meter.ts';
+import {captureGoldEdge,settleGoldEdge,goldEdgeReport,type EdgePlan,type EdgeResult} from './gold-edge-challenge.ts';
 type Bar={time:number;open:number;high:number;low:number;close:number};
 type Side='BUY'|'SELL'|'FLAT';
 export type MarketMemoryRow={
@@ -11,6 +12,7 @@ export type MarketMemoryRow={
  regime:GoldRegime;baseline:OpeningSide;trend:OpeningSide;atr:number;
  flowAt:number|null;flowDelta:number|null;fastDelta:number|null;flowSources:number;flowSide:OpeningSide;
  ictShadow?:IctDecision;
+ edgePlan?:EdgePlan;edgeResult?:EdgeResult;
  prewave?:PrewaveDecision;
  compressionShadow?:{version:'COMPRESSION_CHALLENGER_V1';side:'BUY'|'SELL';basis:'PERSISTENT_PROXY'|'INVERSE_BODY';issuedAt:number};
  session:string;outcome:'PENDING'|'UNKNOWN'|'SETTLED';settledAt?:number;
@@ -78,11 +80,13 @@ export function captureMarketMemory(now:number,source:string,raw:unknown,quote:a
  const ictShadow=frames?.h1?assessIctDecision(analyzeIctH4(frames.h1,now),{now,price:tick.price,quoteAt:tick.sourceTime,sourceReady:true,m1:raw,m5:frames.m5,flow}):undefined;
  const quotes=pre?prewaveObservedQuotes(pre.quotes,quote,now):[];
  const prewave=pre?assessPrewave({now,price:tick.price,quoteAt:tick.sourceTime,sourceReady:true,m1:raw,quotes,flow,priorFlow:pre.priorFlow,news:pre.news}):undefined;
- return {target,observedAt:now,source,quoteAt:tick.sourceTime,mid:tick.price,
+ const spread=tick.bid!=null&&tick.ask!=null&&tick.ask>tick.bid?tick.ask-tick.bid:null;
+ const edgePlan=captureGoldEdge({now,target,bars,mid:tick.price,atr,spread,baseline:r.baseline,flow,ict:ictShadow});
+ return {target,observedAt:now,source,quoteAt:tick.sourceTime,mid:tick.price,edgePlan,
    ...(prewave?{prewave}:{}),
    ...(ictShadow?{ictShadow}:{}),
    ...(compressionShadow?{compressionShadow}:{}),
-   spread:tick.bid!=null&&tick.ask!=null&&tick.ask>tick.bid?tick.ask-tick.bid:null,
+   spread,
    regime:r.regime,baseline:r.baseline,trend:r.trend,atr,
    flowAt:flowFresh?flow.asOf:null,flowDelta:flowFresh?finitePct(flow.delta):null,
    fastDelta:flowFresh&&flow.fastBuyPct!=null?finitePct(flow.fastBuyPct*2-100):null,
@@ -103,7 +107,8 @@ export function settleMarketMemory(rows:readonly MarketMemoryRow[],now:number,so
      const up=w[i].high>=open+r.atr,down=w[i].low<=open-r.atr;
      if(up||down){firstThreshold=up&&down?'AMBIGUOUS':up?'BUY':'SELL';firstMinute=i+1;break;}
    }
-   return {...r,outcome:'SETTLED',settledAt:now,open,close,high,low,
+   const edgeResult=r.edgePlan?settleGoldEdge(r.edgePlan,r.target,w,now):null;
+   return {...r,outcome:'SETTLED',settledAt:now,open,close,high,low,...(edgeResult?{edgeResult}:{}),
      direction:close>open?'BUY':close<open?'SELL':'FLAT',moveAtr:(close-open)/r.atr,
      buyReachAtr:(high-open)/r.atr,sellReachAtr:(open-low)/r.atr,firstThreshold,firstMinute};
  });
@@ -132,7 +137,8 @@ function mergeMemoryForSources(now:number,sources:readonly string[],...inputs:un
      if(prior){
        if(prior.outcome!=='PENDING'||r.outcome==='PENDING'||prior.observedAt!==r.observedAt||prior.mid!==r.mid||prior.atr!==r.atr)continue;
        map.set(key,{...prior,outcome:r.outcome,settledAt:r.settledAt,open:r.open,close:r.close,high:r.high,low:r.low,
-       direction:r.direction,moveAtr:r.moveAtr,buyReachAtr:r.buyReachAtr,sellReachAtr:r.sellReachAtr,firstThreshold:r.firstThreshold,firstMinute:r.firstMinute});
+       direction:r.direction,moveAtr:r.moveAtr,buyReachAtr:r.buyReachAtr,sellReachAtr:r.sellReachAtr,firstThreshold:r.firstThreshold,firstMinute:r.firstMinute,
+         ...(prior.edgePlan&&r.edgePlan&&JSON.stringify(prior.edgePlan)===JSON.stringify(r.edgePlan)&&r.edgeResult?{edgeResult:r.edgeResult}:{})});
      }else map.set(key,r);
    }
  }
@@ -218,7 +224,7 @@ export function marketMemoryReport(rows:readonly MarketMemoryRow[]){
    const rs=all.filter(r=>r.outcome==='SETTLED'),strong=rs.filter(r=>Math.abs(r.moveAtr??0)>=1);
    return {key,n:rs.length,strong:strong.length,strongUp:strong.filter(r=>r.direction==='BUY').length,
    strongDown:strong.filter(r=>r.direction==='SELL').length,flowCovered:rs.filter(r=>r.flowSources>=2).length};
- }),compressionShadow:compressionShadowReport(rows),ictShadow:ictShadowReport(rows),prewave:prewaveReport(rows),scope:'FORWARD_RESEARCH_NO_TRADE_PROFIT'};
+ }),compressionShadow:compressionShadowReport(rows),ictShadow:ictShadowReport(rows),prewave:prewaveReport(rows),edgeChallenge:goldEdgeReport(rows),scope:'FORWARD_RESEARCH_NO_TRADE_PROFIT'};
 }
 
 export function mergeMarketMemory(now:number,...inputs:unknown[]){return mergeMemoryForSources(now,['Biquote · MT5 XAUUSD candles','Deriv · XAUUSD'],...inputs);}
