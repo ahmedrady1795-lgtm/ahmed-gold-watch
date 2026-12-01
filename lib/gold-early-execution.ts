@@ -77,8 +77,29 @@ export function detectGoldEarlyLead(a:Args):GoldEarlyLead{
  const pad=Math.max(atr*.03,.02);
  const upSweep=last.low<low-pad&&last.close>low+pad;
  const downSweep=last.high>high+pad&&last.close<high-pad;
- if(upSweep===downSweep)
-   return out('WAIT',upSweep?'سحب قمة وقاع متعارضان':'لا يوجد استرداد مستوى سيولة مؤكد بإغلاق M1');
+ if(upSweep===downSweep){
+   if(upSweep)return out('WAIT','سحب قمة وقاع متعارضان');
+   // Separate, price-only continuation watch. A genuine prior impulse
+   // followed by compression, with a fresh quote still BEFORE the range
+   // break. Never classify an already crossed trigger as early.
+   const impulse=recent.slice(-12,-4),box=recent.slice(-4);
+   const unit=impulse.reduce((sum,b)=>sum+b.high-b.low,0)/impulse.length;
+   const travel=impulse.at(-1)!.close-impulse[0].open;
+   const bh=Math.max(...box.map(b=>b.high)),bl=Math.min(...box.map(b=>b.low));
+   const compressed=unit>0&&unit<=quote.price*.03&&bh-bl<=unit*1.8&&
+     box.reduce((sum,b)=>sum+b.high-b.low,0)/box.length<=unit*.72;
+   const direction=travel>=unit*1.4?1:travel<=-unit*1.4?-1:0;
+   const trigger=direction>0?bh+unit*.04:bl-unit*.04;
+   const distance=direction*(trigger-quote.price);
+   const inRange=quote.price>=bl&&quote.price<=bh;
+   if(compressed&&direction!==0&&quote.at>=at&&inRange&&distance>=unit*.04&&distance<=unit*.45&&
+      direction*(quote.price-(bh+bl)/2)>0&&direction*(last.close-box[0].open)>=-unit*.25)
+     return out('EARLY_WATCH','انضغاط بعد موجة واتجاه اقتراب من الكسر؛ رصد مبكر سعري فقط',
+       {side:direction>0?'BUY':'SELL',setup:'COMPRESSION',issuedFromClosedM1At:at,
+        score:58,evidence:['اندفاع سابق ثم نطاق مغلق ضيق','سعر حديث قبل مستوى الكسر، دون إثبات تدفق وسيط'],
+        blockers:['لا تأكيد مستقل للتنفيذ؛ لا تصريح دخول']});
+   return out('WAIT','لا يوجد استرداد سيولة أو انضغاط مؤهل قبل الكسر');
+ }
  const side:GoldEarlyLead['side']=upSweep?'BUY':'SELL',dir=upSweep?1:-1;
  const opened=quote.price;
  const maxMove=dir*(opened-last.close);
