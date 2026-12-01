@@ -28,6 +28,7 @@ jobs:
       - run: node --check scripts/one-branch-cleanup.mjs && node tests/one-branch-cleanup-safety.cjs
       - run: node tests/flow-profile-decision.cjs
       - run: node tests/paxg-flow.cjs && node tests/gold-proxy-readout.cjs
+      - run: node --experimental-strip-types tests/gold-stream-m1.mjs
       - run: node tests/paxg-multivenue-route.cjs
       - run: node tests/gold-liquidity-continuity.cjs && node tests/gold-spot-flow-history.cjs
       - run: node tests/btc-orderflow.cjs
