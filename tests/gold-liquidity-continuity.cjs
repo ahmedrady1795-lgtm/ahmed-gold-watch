@@ -45,3 +45,10 @@ console.log('PASS: invalid refresh does not evict live sample; source count is h
 
 const thinner={...a,count:3,tradeDeltaPct:100,executionHistory:history};
 assert.equal(combineGoldLiquidity({...a,venueSamples:[a,thinner]},null,now,true).buyPct,20,'thin duplicate cannot displace populated tape merely by supplying history');
+
+// A stale embedded history must not mask a qualified current venue history.
+const staleHistory={...history,asOf:now-15000};
+const recovered=combineGoldLiquidity({...a,executionHistory:staleHistory,crossFlow:{venues:[history]}},null,now,true);
+assert.equal(recovered.buyPct,68);
+assert.equal(recovered.historyReady,true);
+console.log('PASS: freshest qualified execution history wins');
