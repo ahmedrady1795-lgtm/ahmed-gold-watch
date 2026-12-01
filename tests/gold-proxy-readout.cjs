@@ -206,3 +206,18 @@ assert.equal(h.observeGoldDepthPreparation(prepFrames.map((f,i)=>({...f,mid:100-
 assert.equal(h.observeGoldDepthPreparation(prepFrames,prepFlow,now+9000),null);
 assert.equal(h.observeGoldDepthPreparation(prepFrames.map(f=>({...f,levels:f.levels.map(l=>({...l,qty:3}))})),prepFlow,now),null);
 console.log('PASS persistent observed gold depth replenishment with contrary executions, no iceberg claim');
+
+const tape=h.newVenueHistory();
+const rest=[{id:'1',at:now-8000,qty:3,buy:true,price:100},{id:'2',at:now-6000,qty:1,buy:false,price:100}];
+const stream=[rest[1],{id:'3',at:now-2000,qty:2,buy:true,price:101}];
+h.updateVenueHistory(tape,'Bybit',now,rest,null);
+h.updateVenueHistory(tape,'Bybit',now,stream,null);
+assert.equal(h.recentGoldExecutionRows(tape,now).length,3);
+assert.equal(h.updateVenueHistory(tape,'Bybit',now,[],null).buy60s,5);
+assert.equal(h.recentGoldExecutionRows(tape,now+12000).length,0,'no new HTTP receipt may renew exchange trade time');
+h.updateVenueHistory(tape,'Bybit',now,[{...rest[0],qty:999}],null);
+assert.equal(tape.prints.has('1'),false);
+h.updateVenueHistory(tape,'Bybit',now,[rest[0]],null);
+assert.equal(tape.prints.has('1'),false,'conflicting trade ID is quarantined');
+assert.equal(h.recentGoldExecutionRows(tape,now).length,0);
+console.log('PASS merged independent transport samples, actual trade freshness and conflicting ID quarantine');

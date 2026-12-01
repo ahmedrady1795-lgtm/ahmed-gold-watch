@@ -1,5 +1,5 @@
 import {readPaxgFlow,readBybitGoldPerp,readBinanceGoldPerp,readOkxGoldPerp,okxGoldPrints,type PaxgFlow} from '../../../lib/paxg-flow';
-import {independentFlowSlot,collectIndependentFlow,newVenueHistory,updateVenueHistory,observeBook,compareGoldVenues,observeLeadLag,type LeadPoint,type FlowPrint,type VenueEvidence,recordDepthFrame,readDepthHeatmap,observeGoldDepthPreparation,type DepthFrame} from '../../../lib/gold-flow-history';
+import {independentFlowSlot,collectIndependentFlow,newVenueHistory,updateVenueHistory,recentGoldExecutionRows,observeBook,compareGoldVenues,observeLeadLag,type LeadPoint,type FlowPrint,type VenueEvidence,recordDepthFrame,readDepthHeatmap,observeGoldDepthPreparation,type DepthFrame} from '../../../lib/gold-flow-history';
 import {goldStreamSnapshot,type GoldStreamVenue} from '../../../lib/gold-perp-stream';
 import {spotBackoffMs} from '../../../lib/binance-cooldown';
 export const dynamic='force-dynamic';
@@ -56,23 +56,20 @@ async function venueSample(venue:Venue):Promise<{flow:PaxgFlow;evidence:VenueEvi
  const bookAt=Number(by?d?.cts??d?.ts:book?.T??book?.E);
  recordDepthFrame(depthHistory[venue],rawDepth,bookAt,now);
  const flow=by?readBybitGoldPerp(book,trades,now):readBinanceGoldPerp(book,trades,now);
- if(flow.side==='UNAVAILABLE'){
-   return null;
- }
  const rows=by?(trades?.retCode===0&&trades?.result?.category==='linear'?trades.result.list:[]):trades;
  const prints:FlowPrint[]=[];
  for(const q of Array.isArray(rows)?rows:[]){
    if(by&&(q?.symbol!=='XAUUSDT'||typeof q.execId!=='string'||!q.execId||
-     q.isBlockTrade===true||(q.side!=='Buy'&&q.side!=='Sell')))continue;
+     q.isBlockTrade===true||q.isRPITrade===true||(q.side!=='Buy'&&q.side!=='Sell')))continue;
    if(!by&&(!Number.isSafeInteger(q?.a)||typeof q.m!=='boolean'))continue;
    const price=Number(by?q.price:q.p);
    if(!Number.isFinite(price)||price<=0)continue;
    prints.push({id:by?q.execId:String(q.a),at:Number(by?q.time:q.T),
-     qty:Number(by?q.size:q.q),buy:by?q.side==='Buy':!q.m});
+     qty:Number(by?q.size:q.q),price,buy:by?q.side==='Buy':!q.m});
  }
  const depth=observeBook(rawDepth,bookAt,now);
  const evidence=updateVenueHistory(histories[venue],flow.source!,now,prints,depth);
- return {flow,evidence};
+ return flow.side==='UNAVAILABLE'?null:{flow,evidence};
 }
 async function okxSample():Promise<{flow:PaxgFlow;evidence:VenueEvidence}|null>{
  const base='https://www.okx.com/api/v5/market/';
@@ -83,9 +80,8 @@ async function okxSample():Promise<{flow:PaxgFlow;evidence:VenueEvidence}|null>{
  const depth=book?.code==='0'?book.data?.[0]:null,at=Number(depth?.ts);
  recordDepthFrame(depthHistory.okx,depth,at,now);
  const flow=readOkxGoldPerp(book,trades,now);
- if(flow.side==='UNAVAILABLE')return null;
  const evidence=updateVenueHistory(histories.okx,flow.source!,now,okxGoldPrints(trades,now),observeBook(depth,at,now));
- return {flow,evidence};
+ return flow.side==='UNAVAILABLE'?null:{flow,evidence};
 }
 const freshVenue=(v:{flow:PaxgFlow},now:number)=>v.flow.tradeAt<=now&&v.flow.observedAt<=now&&
  now-v.flow.tradeAt<=10000&&now-v.flow.observedAt<=12000;
@@ -95,6 +91,8 @@ const slots=[independentFlowSlot(()=>venueSample('bybit'),freshVenue,3000),
 function streamSample(venue:GoldStreamVenue,now:number){
  const stream=goldStreamSnapshot(venue,now),source=venue==='bybit'?'Bybit XAUUSDT perpetual':'OKX XAUUSDT perpetual';
  const report={status:stream.status,ageMs:stream.ageMs,count:stream.rows.length};
+ // Retain genuine individual executions even if this particular poll is thin.
+ updateVenueHistory(histories[venue],source,now,stream.rows,null);
  if(!stream.usable)return {report,sample:null};
  // The REST book is independent of stream executions; reuse it only while
  // the original exchange timestamp is valid. No synthetic depth.
@@ -111,20 +109,27 @@ async function sample():Promise<PaxgFlow>{
  const started=Date.now(),by=streamSample('bybit',started),ok=streamSample('okx',started);
  // When a streaming tape is ready, REST still warms depth/fallback but
  // cannot delay the available execution tape. Exactly one vote per venue.
- const [ar,b,cr]=by.sample||ok.sample?slots.map(slot=>{void slot.refresh(started);return slot.read(started);}):await collectIndependentFlow(slots);
+ if(by.sample||ok.sample)for(const slot of slots)void slot.refresh(started);else await collectIndependentFlow(slots);
  const now=Date.now();
- // Choose the newest genuinely fresh trade observation. A live socket
- // does not mean its most recent trade is newer than the REST sample.
- const choose=(s:typeof by.sample,r:typeof ar)=>[s,r].filter((v):v is NonNullable<typeof v>=>v!==null&&freshVenue(v,now))
-   .sort((x,y)=>y.flow.tradeAt-x.flow.tradeAt||y.flow.count-x.flow.count)[0]??null;
- const a=choose(by.sample,ar),c=choose(ok.sample,cr);
- const fresh=[a,b,c].filter((x):x is NonNullable<typeof x>=>Boolean(x&&freshVenue(x,now))).map(x=>{
-   const venue=x.flow.source?.startsWith('Bybit')?'bybit':x.flow.source?.startsWith('OKX')?'okx':'binance';
-   const h=updateVenueHistory(histories[venue],x.flow.source!,now,[],null);
-   return {...x,evidence:{...x.evidence,asOf:h.asOf,count:h.count,spanSeconds:h.spanSeconds,sampledCvd60s:h.sampledCvd60s,buy60s:h.buy60s,sell60s:h.sell60s}};
- });
- if(now-lastReport>=30000){lastReport=now;console.info('[GOLD-PERP-SOURCES]',JSON.stringify({failures,streams:{bybit:by.report,okx:ok.report},bybit:a?.flow?{count:a.flow.count,tradeAt:a.flow.tradeAt}:null,binance:b?.flow?{count:b.flow.count,tradeAt:b.flow.tradeAt}:null,okx:c?.flow?{count:c.flow.count,tradeAt:c.flow.tradeAt}:null}));}
- const av=a?.evidence,bv=b?.evidence;
+ // REST and WebSocket now feed the SAME individual-trade ledger. Do not
+ // switch between thin REST/WS ratios for the same market. Recompute one
+ // fixed 30s sample with real trade IDs and the original exchange time.
+ const merged=(venue:Venue,source:string)=>{
+   const rows=recentGoldExecutionRows(histories[venue],now);
+   if(!rows.length)return null;
+   const frame=depthHistory[venue].at(-1);
+   const depth=frame&&frame.at<=now&&now-frame.at<=8000?{
+     bids:frame.levels.filter(l=>l.side==='BID').map(l=>[l.price,l.qty]),
+     asks:frame.levels.filter(l=>l.side==='ASK').map(l=>[l.price,l.qty])}:null;
+   const flow={...readPaxgFlow(depth,rows.map((r,i)=>({a:i,T:r.at,p:r.price,q:r.qty,m:!r.buy})),now),source};
+   if(flow.side==='UNAVAILABLE')return null;
+   const evidence=updateVenueHistory(histories[venue],source,now,[],observeBook(depth,frame?.at??0,now));
+   return {flow,evidence};
+ };
+ const a=merged('bybit','Bybit XAUUSDT perpetual'),bMerged=merged('binance','Binance XAUUSDT perpetual'),c=merged('okx','OKX XAUUSDT perpetual');
+ const fresh=[a,bMerged,c].filter((x):x is NonNullable<typeof x>=>x!==null&&freshVenue(x,now));
+ if(now-lastReport>=30000){lastReport=now;console.info('[GOLD-PERP-SOURCES]',JSON.stringify({failures,streams:{bybit:by.report,okx:ok.report},bybit:a?.flow?{count:a.flow.count,tradeAt:a.flow.tradeAt}:null,binance:bMerged?.flow?{count:bMerged.flow.count,tradeAt:bMerged.flow.tradeAt}:null,okx:c?.flow?{count:c.flow.count,tradeAt:c.flow.tradeAt}:null}));}
+ const av=a?.evidence,bv=bMerged?.evidence;
  if(av&&bv&&av.mid!=null&&bv.mid!=null&&av.bookAt!=null&&bv.bookAt!=null&&
     Math.abs(av.bookAt-bv.bookAt)<=2000&&now-Math.min(av.bookAt,bv.bookAt)<=8000){
    const at=Math.floor(Math.min(av.bookAt,bv.bookAt)/5000)*5000;
@@ -137,7 +142,7 @@ async function sample():Promise<PaxgFlow>{
    heatmaps:[readDepthHeatmap(depthHistory.bybit,'Bybit XAUUSDT perpetual',now),
      readDepthHeatmap(depthHistory.binance,'Binance XAUUSDT perpetual',now),readDepthHeatmap(depthHistory.okx,'OKX XAUUSDT perpetual',now)].filter((v):v is NonNullable<typeof v>=>v!==null),
    preparation:[observeGoldDepthPreparation(depthHistory.bybit,a?.flow??null,now),
-     observeGoldDepthPreparation(depthHistory.binance,b?.flow??null,now),observeGoldDepthPreparation(depthHistory.okx,c?.flow??null,now)].filter((v):v is NonNullable<typeof v>=>v!==null),
+     observeGoldDepthPreparation(depthHistory.binance,bMerged?.flow??null,now),observeGoldDepthPreparation(depthHistory.okx,c?.flow??null,now)].filter((v):v is NonNullable<typeof v>=>v!==null),
    consensus:fresh.length>=2&&fresh.some((x,i)=>fresh.slice(i+1).some(y=>compareGoldVenues(x.flow,y.flow,now)==='CONFLICT'))?'CONFLICT':compareGoldVenues(fresh[0]?.flow??null,fresh[1]?.flow??null,now),
    ...lead,actionable:false}};
 }

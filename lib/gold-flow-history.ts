@@ -1,10 +1,10 @@
 /** Finite public gold perpetual samples, not COMEX or global capital flows.
  * Separate venue units; never add contracts across venues. */
 import type {PaxgFlow} from './paxg-flow';
-export type FlowPrint={id:string;at:number;qty:number;buy:boolean};
+export type FlowPrint={id:string;at:number;qty:number;buy:boolean;price?:number};
 export type BookObservation={at:number;bid:number;ask:number;bidWall:number;askWall:number};
 export type VenueHistory={
- prints:Map<string,FlowPrint>;book:BookObservation|null;
+ prints:Map<string,FlowPrint>;book:BookObservation|null;conflicts?:Map<string,number>;
 };
 export type VenueEvidence={source:string;asOf:number;count:number;spanSeconds:number;
  sampledCvd60s:number;buy60s:number;sell60s:number;
@@ -19,14 +19,27 @@ export const newVenueHistory=():VenueHistory=>({prints:new Map(),book:null});
 export function updateVenueHistory(state:VenueHistory,source:string,now:number,
  rows:readonly FlowPrint[],book:BookObservation|null):VenueEvidence{
  for(const [id,p] of state.prints)if(now-p.at>60000||p.at>now)state.prints.delete(id);
+ const conflicts=state.conflicts??(state.conflicts=new Map());
+ for(const [id,at] of conflicts)if(now-at>60000||at>now)conflicts.delete(id);
  for(const p of rows){
    if(typeof p.id!=='string'||!p.id||!Number.isSafeInteger(p.at)||p.at<=0||
       p.at>now||now-p.at>60000||!Number.isFinite(p.qty)||p.qty<=0||
-      typeof p.buy!=='boolean'||state.prints.has(p.id))continue;
+      typeof p.buy!=='boolean'||conflicts.has(p.id))continue;
+   const old=state.prints.get(p.id);
+   if(old){
+     // Same trade ID must have the same execution. Quarantine inconsistent
+     // records, rather than silently accepting a second volume or side.
+     if(old.at!==p.at||old.qty!==p.qty||old.buy!==p.buy||
+        (old.price!=null&&p.price!=null&&old.price!==p.price)){
+       state.prints.delete(p.id);conflicts.set(p.id,Math.max(old.at,p.at));
+     }else if(old.price==null&&p.price!=null)state.prints.set(p.id,{...old,price:p.price});
+     continue;
+   }
    state.prints.set(p.id,p);
  }
  // Bound memory without pretending coverage is complete.
  while(state.prints.size>10000)state.prints.delete(state.prints.keys().next().value!);
+ while(conflicts.size>10000)conflicts.delete(conflicts.keys().next().value!);
  let buy=0,sell=0,first=Infinity,last=0;
  for(const p of state.prints.values()){
    if(p.buy)buy+=p.qty;else sell+=p.qty;
@@ -214,4 +227,12 @@ export async function collectIndependentFlow<T>(slots:readonly ReturnType<typeof
  }
  const at=Date.now();
  return slots.map(slot=>slot.read(at));
+}
+
+/** One deduplicated tape for each venue. A recent HTTP request or socket
+ * heartbeat cannot make a quiet/expired exchange trade fresh. */
+export function recentGoldExecutionRows(state:VenueHistory,now:number){
+ const rows=[...state.prints.values()].filter(p=>p.at<=now&&now-p.at<=30000)
+  .sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id));
+ return rows.length>=3&&now-rows.at(-1)!.at<=10000?rows:[];
 }

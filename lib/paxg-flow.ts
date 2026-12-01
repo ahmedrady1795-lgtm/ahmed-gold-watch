@@ -128,7 +128,7 @@ export function readBybitGoldPerp(book:any,history:any,now:number):PaxgFlow{
  const ids=new Set<string>(),normalized:any[]=[];
  for(const t of rows){
    if(t?.symbol!=='XAUUSDT'||typeof t.execId!=='string'||!t.execId||
-      ids.has(t.execId)||(t.side!=='Buy'&&t.side!=='Sell')||t.isBlockTrade===true||
+      ids.has(t.execId)||(t.side!=='Buy'&&t.side!=='Sell')||t.isBlockTrade===true||t.isRPITrade===true||
       !Number.isFinite(Number(t.price))||Number(t.price)<=0||
       !Number.isFinite(Number(t.size))||Number(t.size)<=0||
       !Number.isSafeInteger(Number(t.time))||Number(t.time)>now||now-Number(t.time)>30000)continue;

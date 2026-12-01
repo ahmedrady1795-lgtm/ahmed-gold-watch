@@ -5,7 +5,7 @@ export type GoldStreamPrint={id:string;at:number;price:number;qty:number;buy:boo
 export function parseGoldStream(venue:GoldStreamVenue,msg:any,now:number):GoldStreamPrint[]{
  const by=venue==='bybit';
  if(by?msg?.topic!=='publicTrade.XAUUSDT':
-   msg?.arg?.channel!=='trades'||msg?.arg?.instId!=='XAU-USDT-SWAP')return [];
+   msg?.arg?.channel!=='trades-all'||msg?.arg?.instId!=='XAU-USDT-SWAP')return [];
  const out:GoldStreamPrint[]=[];
  for(const x of Array.isArray(msg.data)?msg.data:[]){
    if(by?(x.s!=='XAUUSDT'||x.BT===true||x.RPI===true||(x.S!=='Buy'&&x.S!=='Sell')):
@@ -27,7 +27,8 @@ const make=():Slot=>({ws:null,rows:new Map(),lastUse:0,lastMessage:0,retryAt:0,f
 const slots={bybit:make(),okx:make()};
 function stop(s:Slot,reason:string,retry:boolean){
  const ws=s.ws;s.ws=null;if(s.timer)clearInterval(s.timer);s.timer=null;
- s.rows.clear();s.status=reason;
+ // The socket transport may fail while real recent trades are still valid.
+ if(!retry)s.rows.clear();s.status=reason;
  if(retry){s.failures=Math.min(s.failures+1,5);s.retryAt=Date.now()+Math.min(60000,2000*2**s.failures);}
  try{ws?.close();}catch{}
 }
@@ -35,14 +36,14 @@ function start(venue:GoldStreamVenue,s:Slot,now:number){
  if(s.ws||now<s.retryAt||typeof WebSocket==='undefined')return;
  const by=venue==='bybit';
  let ws:WebSocket;
- try{ws=new WebSocket(by?'wss://stream.bybit.com/v5/public/linear':'wss://ws.okx.com:8443/ws/v5/public');}
+ try{ws=new WebSocket(by?'wss://stream.bybit.com/v5/public/linear':'wss://ws.okx.com:8443/ws/v5/business');}
  catch{stop(s,'CONNECT_FAILED',true);return;}
  s.ws=ws;s.status='CONNECTING';s.openedAt=now;s.lastMessage=now;
  ws.addEventListener('open',()=>{
    if(s.ws!==ws)return;
    s.status='SUBSCRIBING';s.lastMessage=Date.now();
    try{ws.send(JSON.stringify(by?{op:'subscribe',args:['publicTrade.XAUUSDT']}:
-     {op:'subscribe',args:[{channel:'trades',instId:'XAU-USDT-SWAP'}]}));}catch{stop(s,'SUBSCRIBE_FAILED',true);}
+     {op:'subscribe',args:[{channel:'trades-all',instId:'XAU-USDT-SWAP'}]}));}catch{stop(s,'SUBSCRIBE_FAILED',true);}
  });
  ws.addEventListener('message',event=>{
    if(s.ws!==ws||typeof event.data!=='string'||event.data.length>1000000)return;
