@@ -1502,7 +1502,8 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
    scalpCandidates.push({side:goldSpotPlan.side,entry:goldSpotPlan.trigger,stop:goldSpotPlan.invalidation,targets:goldSpotPlan.target!=null?[goldSpotPlan.target]:[],horizon:5,issuedAt:goldSpotPlan.issuedAt});
  if(commandFastLive&&!commandConfirmed&&prewave?.stage==='PREBREAK'&&prewave.side!==extendedSide)
    scalpCandidates.push({side:prewave.side,entry:prewave.trigger,stop:prewave.invalidation,targets:[],horizon:5,issuedAt:prewave.issuedAt});
- const scalpDisplay=scalpCandidates.map(evaluateScalp).find(plan=>plan.ready)??evaluateScalp(shortSetup);
+ const scalpEvaluations=scalpCandidates.map(evaluateScalp);
+ const scalpDisplay=scalpEvaluations.find(plan=>plan.ready)??scalpEvaluations[0]??evaluateScalp(null);
  const commandText=String(commandWhy||'').split(' · ')[0].slice(0,68);
  // Opportunity labels use the live observer and its immutable issued records.
  const earlyMarkerVisible=Boolean(!conflict&&goldSpotPlan&&goldSpotPlan.trigger>=lo&&goldSpotPlan.trigger<=hi);
@@ -1577,7 +1578,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
              'linear-gradient(to right,#62e6b0 0%,#62e6b0 '+displayedGold.buyPct+'%,#fa92a4 '+displayedGold.buyPct+'%,#fa92a4 100%)':'#293745'}}/>
        <span className="gold-meter-source">{displayedGold.displayStatus==='LAST'?'آخر قراءة · غير حية':displayedGold.state==='CONFLICT'?'تعارض المصادر':displayedGold.state==='UNAVAILABLE'?'غير متاح':displayedGold.coverage==='PARTIAL'?'مصدر واحد · عينة محدودة':displayedGold.state==='BUY'?'ضغط شراء':displayedGold.state==='SELL'?'ضغط بيع':'متوازن'}{displayedGold.ageSeconds!=null?' · '+displayedGold.ageSeconds+'ث':''}</span>
         {displayedGold.sources.length>0&&<span className="gold-meter-source">{displayedGold.sources.map(s=>s.split(' ')[0]+' '+(s.includes('PAXG')?'PAXG':'XAU')).join(' · ')}</span>}
-       {displayedGold.displayStatus!=='LAST'&&combinedGold.stableSources!=null&&combinedGold.stableSources>0&&<span className="gold-meter-source">لحظي: شراء {combinedGold.fastBuyPct??'—'}% · مستمر 60ث: {combinedGold.persistentBuyPct!=null?'شراء '+combinedGold.persistentBuyPct+'%':'غير مكتمل'}</span>}
+       {displayedGold.displayStatus!=='LAST'&&combinedGold.sources.length>0&&<span className="gold-meter-source">لحظي: شراء {combinedGold.fastBuyPct??'—'}% · مستمر 60ث: {combinedGold.persistentBuyPct!=null?'شراء '+combinedGold.persistentBuyPct+'%':'غير مكتمل'}</span>}
      </div>
    </aside>}
    </div>
@@ -2050,7 +2051,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
          const ly=clamp(y+(r.side==='BUY'?27:-26),plotTop+15,plotBottom-12);
          return <g key={r.target} data-preopen-m5={r.target}>
            <title>{label+' · '+h(r.target)+' · '+r.reason+(result?' · '+result:'')}</title>
-           {!current&&<text x={px} y={clamp(y+(r.side==='BUY'?13:-9),plotTop+12,plotBottom-4)}
+           {!current&&showExtra&&r.target>=now-30*60000&&<text x={px} y={clamp(y+(r.side==='BUY'?13:-9),plotTop+12,plotBottom-4)}
              textAnchor="middle" direction="rtl" fill={color} stroke="#07111b" strokeWidth="2.5"
              paintOrder="stroke" fontSize="9" fontWeight="800">{openingLabel(r)+(result?' '+result:'')}</text>}
            <circle cx={px} cy={y} r={current?3.5:2.8} stroke={color} strokeWidth="1.4" fill="#07111b"/>
@@ -2159,7 +2160,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
            'M15 للمراقبة؛ ليس أمر تداول أو ضمان نجاح'}</title>
        </text>
        {showExtra&&<text className="sniper-m15-extra-caption" x={split+5} y={plotTop+18} fill="#a5a9ad" fontSize="8.4"
-         textAnchor="start" direction="rtl">{projected.ready?'مسار مشروط دون شموع مستقبلية؛ التوقع الأصلي محفوظ للتقييم فقط':showWatchGuide?'مساران مشروطان من M15 مغلق · ليست شموع مستقبلية':'شموع فعلية متصلة · لا توجد شموع توقع معتمدة الآن'}</text>}
+         textAnchor="start" direction="rtl" opacity="0"><title>{projected.ready?'مسار مشروط دون شموع مستقبلية؛ التوقع الأصلي محفوظ للتقييم فقط':showWatchGuide?'مساران مشروطان من M15 مغلق · ليست شموع مستقبلية':'شموع فعلية متصلة · لا توجد شموع توقع معتمدة الآن'}</title></text>}
        {latestClosed&&<text x={left+2} y={H-17} fill="#93a4b3" fontSize="11"
          textAnchor="start" direction="ltr">{h(trueHistory[0]?.time??latestClosed.time)}</text>}
        {latestClosed&&<text x={split} y={H-17} fill="#bacbd7" fontSize="11" textAnchor="middle" direction="ltr">{h(formingVisible&&forming?forming.time:latestClosed.time)}</text>}
