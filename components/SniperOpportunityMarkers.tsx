@@ -117,7 +117,7 @@ export default function SniperOpportunityMarkers(p:Props){
  }
  // Keep real historical PRE-break observations labelled by direction,
  // even if they have expired or failed. Do not retroactively call them trades.
- for(const r of earlyShown.filter(r=>!nearCurrent(r)).slice(0,1)){
+ for(const r of earlyShown.filter(r=>!nearCurrent(r)).slice(0,p.compactObservations?2:4)){
    const px=p.timeX(r.issuedAt),py=p.py(r.priceAt);
    const chosen=placeLabel(px,py,72,18,r.side==='BUY'?26:-26);
    if(chosen)earlyLabels.set(r.id,chosen);
@@ -131,7 +131,7 @@ export default function SniperOpportunityMarkers(p:Props){
  const m5CaptionCandidates=[...m5Issued].sort((a,b)=>
    order(a.kind)-order(b.kind)||b.issuedAt-a.issuedAt);
  for(const r of m5CaptionCandidates){
-   if(m5Labels.size>=(p.compactObservations?1:2))break;
+   if(m5Labels.size>=(p.compactObservations?3:5))break;
    // The shared label placer already reserves the active marker and earlier
    // captions. Allow a nearby observation to move its caption, not its dot.
    if(m5Named.some(s=>s.side===r.side&&s.kind===r.kind))continue;
@@ -146,9 +146,9 @@ export default function SniperOpportunityMarkers(p:Props){
        {timeZone:'Asia/Dubai',hour:'2-digit',minute:'2-digit'});
      return <g key={r.id} data-kind={r.kind}
        data-issued-at={r.issuedAt} data-side={r.side}>
-       <circle cx={x} cy={y} r={m5Labels.has(r.id)?3.3:2.4}
+       <path d={r.side==='BUY'?`M${x} ${y-5} L${x-3.5} ${y+2} L${x+3.5} ${y+2} Z`:`M${x} ${y+5} L${x-3.5} ${y-2} L${x+3.5} ${y-2} Z`}
          fill={r.side==='BUY'?'#64e8b2':'#fa92a4'}
-         stroke="#06151b" strokeWidth="1"/>
+         stroke="#06151b" strokeWidth=".8" opacity={m5Labels.has(r.id)?1:.65}/>
        <title>{movementObservationLabel(r)+' · '+(r.kind==='OPEN'?'بداية M5':r.kind==='FOLLOW'?'أثناء M5':'نهاية M5')+
          ' · '+r.priceAt.toFixed(2)+' · '+(r.m5Outcome==='CORRECT'?'إغلاق M5 وافق الاتجاه فقط':
          r.m5Outcome==='WRONG'?'إغلاق M5 خالف الاتجاه فقط':'تقييم إغلاق M5 قيد القياس')+

@@ -18,7 +18,7 @@ export function useGoldDecisionAudit(enabled:boolean){
   return()=>{controller.abort();clearInterval(id);document.removeEventListener('visibilitychange',poll);};
  },[enabled]);return enabled?packet:null;
 }
-const label:Record<string,string>={CONTINUATION:'استمرار الموجة',FLOW_ONLY:'السيولة',BITGET_CONFIRM:'تأكيد Bitget',PRESSURE_REVERSAL:'انعكاس الضغط',UNIFIED:'القرار الموحد'};
+const label:Record<string,string>={CONTINUATION:'استمرار الموجة',FLOW_ONLY:'السيولة',BITGET_CONFIRM:'تأكيد Bitget',PRESSURE_REVERSAL:'انعكاس الضغط',PRICE_RECLAIM:'استرداد السعر',UNIFIED:'القرار الموحد'};
 export default function GoldDecisionAudit({packet,source,now}:{packet:Packet|null;source:string;now:number}){
  const r=packet?.review.sources.find(s=>s.source===source),g=packet?.unified.groups.filter(g=>g.key.startsWith(source+'|'))??[];
  const total=(k:'issued'|'firstHits'|'wrong'|'missed'|'scored')=>g.reduce((n,x)=>n+x[k],0);

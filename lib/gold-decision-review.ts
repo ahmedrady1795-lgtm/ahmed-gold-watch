@@ -1,7 +1,7 @@
 /** Read-only chronological review. No automatic strategy change. */
 import type {MarketMemoryRow} from './gold-market-memory.ts';
 import {validTrial,type EdgePlan,type EdgeResult} from './gold-edge-challenge.ts';
-const names=['CONTINUATION','FLOW_ONLY','BITGET_CONFIRM','PRESSURE_REVERSAL','UNIFIED'] as const;
+const names=['CONTINUATION','FLOW_ONLY','BITGET_CONFIRM','PRESSURE_REVERSAL','PRICE_RECLAIM','UNIFIED'] as const;
 type Name=typeof names[number];
 type Trial={name:Name;source:string;target:number;day:string;net:number;baseline:number};
 const side=(v:unknown)=>v==='BUY'||v==='SELL';

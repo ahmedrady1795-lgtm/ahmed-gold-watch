@@ -7,7 +7,7 @@ import {settleGoldEdge,validTrial,type EdgePlan,type EdgeResult} from './gold-ed
 type Bar={time:number;open:number;high:number;low:number;close:number};
 type Side='BUY'|'SELL';
 const side=(x:unknown):x is Side=>x==='BUY'||x==='SELL';
-const names=['CONTINUATION','FLOW_ONLY','BITGET_CONFIRM','PRESSURE_REVERSAL'] as const;
+const names=['CONTINUATION','FLOW_ONLY','BITGET_CONFIRM','PRESSURE_REVERSAL','PRICE_RECLAIM'] as const;
 type Name=typeof names[number];
 export type Variant={name:Name;plan:EdgePlan;result?:EdgeResult};
 type Input={now:number;target:number;bars:readonly Bar[];mid:number;atr:number;spread:number|null;baseline:unknown;flow:GoldCombinedLiquidity;ict?:IctDecision;ictStructureReady?:boolean;extras?:readonly ExtraGoldReading[];priorFlow?:{asOf:number|null;fastBuyPct?:number;sources:readonly string[];state:string}|null};
@@ -19,8 +19,17 @@ export function captureGoldVariants(a:Input):Variant[]{
  const out:Variant[]=names.map(name=>({name,plan:{...base,setup:name}}));
  const put=(name:Name,s:Side|'WAIT',reason:string,basis:EdgePlan['contextBasis']='NONE')=>{const v=out.find(x=>x.name===name)!;v.plan={...v.plan,side:s,reason,contextBasis:basis};};
  if(!Number.isSafeInteger(now)||target-now<1000||target-now>30000||!Number.isFinite(mid)||mid<=0||!Number.isFinite(atr)||atr<=0||bars.length!==16||bars.at(-1)!.time!==target-120000||bars.some((b,i)=>b.time+63000>now||i>0&&b.time-bars[i-1].time!==60000||![b.open,b.high,b.low,b.close].every(x=>Number.isFinite(x)&&x>0)||b.high<Math.max(b.open,b.close)||b.low>Math.min(b.open,b.close)))return out;
+ // Separate price-only hypothesis: a closed M1 sweep of a local four-bar
+ // extreme and reclaim into its former range, before the next M5 begins.
+ // It intentionally does not require proxy flow or H4. Never feeds UNIFIED.
+ const recent=bars.slice(-5,-1),closed=bars.at(-1)!;
+ const high=Math.max(...recent.map(b=>b.high)),low=Math.min(...recent.map(b=>b.low));
+ const range=closed.high-closed.low;
+ const reclaimBuy=range>0&&closed.low<low-.05*atr&&closed.close>low&&closed.close>=closed.low+.65*range&&mid>=low&&Math.abs(mid-closed.close)<=.5*atr;
+ const reclaimSell=range>0&&closed.high>high+.05*atr&&closed.close<high&&closed.close<=closed.high-.65*range&&mid<=high&&Math.abs(mid-closed.close)<=.5*atr;
+ put('PRICE_RECLAIM',reclaimBuy!==reclaimSell?(reclaimBuy?'BUY':'SELL'):'WAIT',reclaimBuy!==reclaimSell?'CLOSED_LOCAL_RECLAIM':'NO_LOCAL_RECLAIM');
  const fresh=flow.asOf!=null&&flow.asOf<=now&&now-flow.asOf<=10000&&new Set(flow.sources).size>=2&&flow.sources.some(s=>s.includes('XAUUSDT perpetual'))&&flow.state!=='CONFLICT'&&validPct(flow.fastBuyPct);
- if(!fresh){for(const name of names)put(name,'WAIT','NO_FRESH_FLOW');return out;}
+ if(!fresh){for(const name of names)if(name!=='PRICE_RECLAIM')put(name,'WAIT','NO_FRESH_FLOW');return out;}
  const fast=2*flow.fastBuyPct!-100,fs=direction(fast,20),last=bars.at(-1)!;
  put('FLOW_ONLY',fs,side(fs)?'FRESH_MULTI_VENUE_PRESSURE':'WEAK_PRESSURE');
  const extra=a.extras?.find(v=>v.source==='Bitget XAU'&&v.status==='LIVE'&&v.executionWeight===0&&v.sample?.source==='Bitget XAU'&&Number.isSafeInteger(v.sample.at)&&v.sample.at<=now&&now-v.sample.at<=8000&&v.sample.count>=10&&v.sample.spanSeconds>=5&&validPct(v.sample.buyPct)&&v.sample.sellPct===100-v.sample.buyPct);

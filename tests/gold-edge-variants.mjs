@@ -7,7 +7,7 @@ const sample={source:'Bitget XAU',at:now-1000,count:20,buyPct:70,sellPct:30,span
 const extra={source:'Bitget XAU',status:'LIVE',sample,error:null,executionWeight:0};
 const a={now,target,bars,mid:100,atr:1,spread:.1,baseline:'SELL',flow,extras:[extra]};
 const v=captureGoldVariants(a),get=(rows,name)=>rows.find(x=>x.name===name).plan;
-assert.equal(v.length,4);assert.equal(get(v,'FLOW_ONLY').side,'BUY');assert.equal(get(v,'BITGET_CONFIRM').side,'BUY');assert.equal(get(v,'CONTINUATION').side,'WAIT');
+assert.equal(v.length,5);assert.equal(get(v,'FLOW_ONLY').side,'BUY');assert.equal(get(v,'BITGET_CONFIRM').side,'BUY');assert.equal(get(v,'CONTINUATION').side,'WAIT');
 assert.equal(get(captureGoldVariants({...a,extras:[{...extra,sample:{...sample,at:now-9000}}]}),'BITGET_CONFIRM').side,'WAIT');
 assert.ok(captureGoldVariants({...a,flow:{...flow,asOf:now+1}}).every(x=>x.plan.side==='WAIT'));
 assert.ok(captureGoldVariants({...a,flow:{...flow,state:'CONFLICT'}}).every(x=>x.plan.side==='WAIT'));
@@ -20,3 +20,12 @@ const settled=settleGoldVariants(v,target,w,target+303000),row={source:'XAU',tar
 const r=goldVariantReport([row,row],target+303000);assert.equal(r.groups.find(x=>x.name==='FLOW_ONLY').scored,1);assert.equal(r.groups.find(x=>x.name==='FLOW_ONLY').netR,-1.15);assert.equal(r.groups.find(x=>x.name==='CONTINUATION').missed,1);assert.ok(r.groups.every(x=>!x.eligibleForLive));
 assert.equal(goldVariantReport([row],target).groups.find(x=>x.name==='FLOW_ONLY').scored,0);
 console.log('PASS independent prospective variants, Bitget freshness, pre-break continuation, paired costs and no live promotion');
+
+// The independent price hypothesis can fire without proxy flow but cannot
+// be an entry directive. Closed M1 sweep with reclaim, no future data.
+const reclaim=bars.map(x=>({...x}));reclaim[15]={...reclaim[15],open:99.2,high:100.3,low:98.5,close:100};
+const price=get(captureGoldVariants({...a,bars:reclaim,mid:100,flow:{...flow,state:'CONFLICT',asOf:now-20000}}),'PRICE_RECLAIM');
+assert.equal(price.side,'BUY');assert.equal(price.tradeAuthorized,false);
+assert.equal(get(captureGoldVariants({...a,bars:reclaim,mid:100.8}),'PRICE_RECLAIM').side,'WAIT');
+assert.equal(get(captureGoldVariants({...a,bars:reclaim,mid:100,now:target}),'PRICE_RECLAIM').side,'WAIT');
+console.log('PASS independent closed local price reclaim, no live authorization or future entry');

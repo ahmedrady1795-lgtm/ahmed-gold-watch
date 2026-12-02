@@ -5,7 +5,7 @@ import type {GoldCombinedLiquidity} from './gold-liquidity-meter.ts';
 import type {IctDecision} from './ict-h4-context.ts';
 type Side='BUY'|'SELL';
 type Bar={time:number;open:number;high:number;low:number;close:number};
-export type EdgePlan={version:'GOLD_EDGE_V1'|'GOLD_EDGE_V2'|'GOLD_UNIFIED_V1';issuedAt:number;side:Side|'WAIT';setup:'SWEEP_RECLAIM'|'COMPRESSION_PRESSURE'|'CONTINUATION'|'FLOW_ONLY'|'BITGET_CONFIRM'|'PRESSURE_REVERSAL'|'UNIFIED'|'EXHAUSTION'|'NONE';baseline:Side|'WAIT';contextBasis:'H4'|'H1'|'NONE';reference:number;atr:number;spread:number|null;reason:string;tradeAuthorized:false};
+export type EdgePlan={version:'GOLD_EDGE_V1'|'GOLD_EDGE_V2'|'GOLD_UNIFIED_V1';issuedAt:number;side:Side|'WAIT';setup:'SWEEP_RECLAIM'|'COMPRESSION_PRESSURE'|'CONTINUATION'|'FLOW_ONLY'|'BITGET_CONFIRM'|'PRESSURE_REVERSAL'|'PRICE_RECLAIM'|'UNIFIED'|'EXHAUSTION'|'NONE';baseline:Side|'WAIT';contextBasis:'H4'|'H1'|'NONE';reference:number;atr:number;spread:number|null;reason:string;tradeAuthorized:false};
 type Trial={exit:'STOP'|'TARGET'|'TIME';grossR:number;netR:number;ambiguous:boolean};
 export type EdgeResult={status:'SCORED'|'NO_SPREAD'|'GAP'|'NO_SETUP'|'NO_BASELINE';model?:Trial;baseline?:Trial};
 const side=(x:unknown):x is Side=>x==='BUY'||x==='SELL';
