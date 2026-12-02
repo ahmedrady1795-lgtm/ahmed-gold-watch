@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const panel=fs.readFileSync('components/SniperM15Panel.tsx','utf8');
+const audit=fs.readFileSync('components/GoldDecisionAudit.tsx','utf8');
+const css=fs.readFileSync('app/qannas-chart-focus.css','utf8');
+assert.match(panel,/<summary>سبب الإشارة<\/summary>\s*<div className="qannas-command-detail-body">/);
+assert.match(panel,/\.filter\(v=>typeof v\.value==='number'&&Number\.isFinite\(v\.value\)&&v\.value>0\)/,'empty levels are not rendered');
+assert.match(css,/\.sniper-m15-panel \.sniper-command-below>\.sniper-chart-command-details,[\s\S]*?grid-column:1\/-1/);
+assert.match(css,/details:not\(\[open\]\)>\.qannas-command-detail-body/);
+assert.match(css,/details:not\(\[open\]\)>\.qannas-audit-body/);
+assert.match(audit,/className="qannas-audit-counts"/);
+assert.match(panel,/<SniperOpportunityMarkers\b/);
+assert.match(panel,/data-unified-issued-at=\{r\.issuedAt\}/);
+assert.doesNotMatch(panel,/<ShortScalpStrip\b/);
+console.log('PASS full-width collapsible mobile details, no empty levels or duplicate short scalp, immutable markers retained');

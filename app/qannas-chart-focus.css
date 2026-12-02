@@ -386,3 +386,65 @@
 @media(max-width:370px){.qannas-flow-mini{grid-template-columns:1fr}}
 
 .qannas-global-flow{padding:9px 12px;border:1px solid #2a414f;border-radius:10px;background:#0c1a25;color:#dce8f0;margin:8px 0}.qannas-global-flow summary{cursor:pointer;font-size:12px;font-weight:700}.qannas-global-flow small{display:block;color:#9fb6c3;font-size:11px;margin-top:5px}
+
+/* Mobile chart-first cleanup: prevent the previous flex rail from squeezing
+   a long disclosure beside the live state. Preserve actual chart geometry. */
+.sniper-m15-panel .sniper-command-below.sniper-chart-command{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:8px;
+ padding:10px;margin:6px 0;border-radius:8px;min-width:0;
+}
+.sniper-m15-panel .sniper-command-below .sniper-chart-command-head{
+ min-width:0;gap:3px;padding:0;overflow-wrap:anywhere;
+}
+.sniper-m15-panel .sniper-command-below .sniper-chart-command-head small{font-size:11px;line-height:1.4}
+.sniper-m15-panel .sniper-command-below .sniper-chart-command-head strong{font-size:13px;line-height:1.5;white-space:normal;overflow-wrap:anywhere}
+.sniper-m15-panel .sniper-command-below>.sniper-chart-command-details,
+.sniper-m15-panel .sniper-command-below>.sniper-chart-liquidity,
+.sniper-m15-panel .sniper-command-below>small,
+.sniper-m15-panel .sniper-command-below>.sniper-chart-command-trigger{
+ grid-column:1/-1;min-width:0;width:100%;box-sizing:border-box;
+}
+.sniper-m15-panel .sniper-command-below>.sniper-chart-command-details{border-top:1px solid #29434e;padding-top:6px}
+.sniper-m15-panel .sniper-chart-command-details>summary,
+.sniper-m15-panel .sniper-hunt-advanced>summary,
+.sniper-m15-panel .qannas-flow-venues>summary{
+ display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px 10px;
+ font-size:12px;line-height:1.5;min-height:32px;cursor:pointer;list-style:none;
+}
+.sniper-m15-panel .sniper-hunt-advanced>summary small{font-size:11px;color:#a8bcc8}
+.sniper-m15-panel .sniper-chart-command-details>summary::before{content:none}
+.sniper-m15-panel .sniper-chart-command-details>summary::after,
+.sniper-m15-panel .qannas-flow-venues>summary::after{content:'＋';color:#e2c78d}
+.sniper-m15-panel .sniper-chart-command-details[open]>summary::after,
+.sniper-m15-panel .qannas-flow-venues[open]>summary::after{content:'−'}
+.sniper-m15-panel details:not([open])>.qannas-command-detail-body,
+.sniper-m15-panel details:not([open])>.qannas-audit-body,
+.sniper-m15-panel .qannas-flow-venues:not([open])>:not(summary),
+.sniper-m15-panel .sniper-hunt-advanced:not([open])>:not(summary){display:none!important}
+.sniper-m15-panel .qannas-command-detail-body,.sniper-m15-panel .qannas-audit-body{
+ display:grid;gap:9px;min-width:0;padding:8px 0;line-height:1.5;
+}
+.sniper-m15-panel .qannas-command-detail-body>small,
+.sniper-m15-panel .qannas-command-detail-body p,
+.sniper-m15-panel .qannas-audit-body small{
+ display:block;font-size:11px;line-height:1.55;white-space:normal;overflow-wrap:anywhere;
+ overflow:visible;-webkit-line-clamp:unset;
+}
+.sniper-m15-panel .qannas-command-detail-body .sniper-diagnostic-mini{
+ display:grid;grid-template-columns:1fr;gap:5px;padding:0;font-size:12px;
+}
+.sniper-m15-panel .qannas-command-detail-body .sniper-chart-command-levels{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;
+}
+.sniper-m15-panel .qannas-command-detail-body .sniper-chart-command-levels span{
+ justify-content:space-between;font-size:11px;padding:6px;border:1px solid #29434e;border-radius:5px;
+}
+.sniper-m15-panel .qannas-command-detail-body .sniper-chart-command-levels b{font-size:12px}
+.sniper-m15-panel .qannas-audit-counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.sniper-m15-panel .qannas-audit-counts span{display:grid;gap:3px;text-align:center;padding:6px 2px;font-size:11px;border:1px solid #29434e;border-radius:5px}
+.sniper-m15-panel .qannas-audit-counts b{font-size:15px;font-variant-numeric:tabular-nums}
+.sniper-m15-panel .qannas-audit-table{overflow-x:auto;min-width:0}
+.sniper-m15-panel .qannas-audit-table table{width:100%;border-collapse:collapse;font-size:11px}
+.sniper-m15-panel .qannas-audit-table th,.sniper-m15-panel .qannas-audit-table td{text-align:right;padding:7px 4px;border-bottom:1px solid #29434e}
+.sniper-m15-panel .qannas-audit-table td:not(:first-child){direction:ltr;text-align:center;font-variant-numeric:tabular-nums}
+.sniper-m15-panel .sniper-hunt-advanced{margin:6px 0;padding:8px 10px;border:1px solid #29434e;border-radius:8px;background:#091923;min-width:0}

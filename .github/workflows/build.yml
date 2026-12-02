@@ -168,6 +168,7 @@ jobs:
       - run: node tests/sniper-hunter-layout.cjs
       - run: node tests/sniper-smart-money-hunter.cjs
       - run: node tests/sniper-m15-chart-clean.cjs
+      - run: node tests/qannas-mobile-clean.cjs
       - run: node tests/sniper-m15-watch-guide.cjs
       - run: node tests/sniper-m15-scenario.cjs
       - run: node tests/sniper-m15-archive.cjs

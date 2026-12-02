@@ -2208,7 +2208,8 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
        <span>تفعيل</span><b dir="ltr">{n(commandTrigger)}</b>
      </div>}
      <details className="sniper-chart-command-details">
-        <summary>سبب الإشارة وتفاصيل الاتجاه</summary>
+        <summary>سبب الإشارة</summary>
+        <div className="qannas-command-detail-body">
      {ictDecision.h4!=='WAIT'&&<small title={ictDecision.reason}>ICT H4: {directionText(ictDecision.h4)} · H1: {directionText(ictDecision.h1)}{ictDecision.flowAligned?' · '+directionText(ictDecision.side):''}</small>}
      <div className="sniper-diagnostic-mini" aria-label="ترجيح اتجاه الشموع وليس أمر دخول">
        <span data-qannas-candle-direction="M5" data-side={m5Direction} title={openingForCurrent?'توقع محفوظ قبل الافتتاح، لا يتغير بعده':candleLean.reason}>
@@ -2229,13 +2230,10 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
            const v=localMl[h];return (i?'M5 ':'M1 ')+(v.side==='WAIT'?'—':v.side)+' '+(v.validationCount?v.validationHits+'/'+v.validationCount:'—');
          }).join(' · ')}
        </small>
+       {[commandTrigger,commandInvalidation,commandTarget,liquidityMagnets.above?.price,liquidityMagnets.below?.price].some(v=>typeof v==='number'&&Number.isFinite(v)&&v>0)&&
        <div className="sniper-chart-command-levels">
-         <span>تفعيل <b dir="ltr">{n(commandTrigger)}</b></span>
-         <span>إبطال <b dir="ltr">{n(commandInvalidation)}</b></span>
-         <span>هدف 1 <b dir="ltr">{n(commandTarget)}</b></span>
-         <span>سيولة ↑ <b dir="ltr">{n(liquidityMagnets.above?.price)}</b></span>
-         <span>سيولة ↓ <b dir="ltr">{n(liquidityMagnets.below?.price)}</b></span>
-       </div>
+         {([{label:'تفعيل',value:commandTrigger},{label:'إبطال',value:commandInvalidation},{label:'هدف 1',value:commandTarget},{label:'سيولة ↑',value:liquidityMagnets.above?.price},{label:'سيولة ↓',value:liquidityMagnets.below?.price}]).filter(v=>typeof v.value==='number'&&Number.isFinite(v.value)&&v.value>0).map(v=><span key={v.label}>{v.label} <b dir="ltr">{n(v.value)}</b></span>)}
+       </div>}
        <p title={commandWhy}>{commandText}</p>
        <small className="sniper-chart-command-caution">
          {conflict?'انتظار زوال التعارض':commandConfirmed?'رصد كسر مؤهل · ليس صفقة منفذة':
@@ -2244,6 +2242,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
          commandFollowing?'الحركة بدأت · متابعة فقط، ليست قنصًا مبكرًا':
          'لا توجد إشارة دخول'}
        </small>
+        </div>
      </details>
      {/* Compact early lead keeps its stream and callbacks alive without a second panel. */}
      <EarlyMoveAlert key={asset} asset={asset} now={now}
