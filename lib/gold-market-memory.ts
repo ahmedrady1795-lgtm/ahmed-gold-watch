@@ -8,6 +8,7 @@ import {captureGoldEdge,settleGoldEdge,goldEdgeReport,type EdgePlan,type EdgeRes
 import {captureGoldVariants,settleGoldVariants,goldVariantReport,type Variant} from './gold-edge-variants.ts';
 import type {ExtraGoldReading} from './gold-extra-venues.ts';
 import {validLateEntry,goldEntryTimingReport,type EntryTimingQuote} from './gold-entry-timing.ts';
+import {capturePriceSetupAudit,priceSetupAuditReport,type PriceSetupAudit} from './gold-price-setup-audit.ts';
 import {assessUnifiedGold,settleUnifiedGold,unifiedGoldReport,type UnifiedDecision} from './gold-unified-decision.ts';
 type Bar={time:number;open:number;high:number;low:number;close:number};
 type Side='BUY'|'SELL'|'FLAT';
@@ -16,7 +17,7 @@ export type MarketMemoryRow={
  regime:GoldRegime;baseline:OpeningSide;trend:OpeningSide;atr:number;
  flowAt:number|null;flowDelta:number|null;fastDelta:number|null;flowSources:number;flowSide:OpeningSide;
  ictShadow?:IctDecision;
- edgePlan?:EdgePlan;edgeResult?:EdgeResult;edgeVariants?:Variant[];unifiedDecision?:UnifiedDecision;lateEntryQuote?:EntryTimingQuote;
+ edgePlan?:EdgePlan;edgeResult?:EdgeResult;edgeVariants?:Variant[];unifiedDecision?:UnifiedDecision;lateEntryQuote?:EntryTimingQuote;priceSetupAudit?:PriceSetupAudit;
  prewave?:PrewaveDecision;
  compressionShadow?:{version:'COMPRESSION_CHALLENGER_V1';side:'BUY'|'SELL';basis:'PERSISTENT_PROXY'|'INVERSE_BODY';issuedAt:number};
  session:string;outcome:'PENDING'|'UNKNOWN'|'SETTLED';settledAt?:number;
@@ -89,7 +90,8 @@ export function captureMarketMemory(now:number,source:string,raw:unknown,quote:a
  const edgePlan=captureGoldEdge({now,target,bars,mid:tick.price,atr,spread,baseline:r.baseline,flow,ict:ictShadow,ictStructureReady:ictContext?.ready===true});
  const edgeVariants=captureGoldVariants({now,target,bars,mid:tick.price,atr,spread,baseline:r.baseline,flow,ict:ictShadow,ictStructureReady:ictContext?.ready===true,extras:pre?.extras,priorFlow:pre?.priorFlow});
  const unifiedDecision=assessUnifiedGold({now,target,bars,mid:tick.price,atr,spread,baseline:r.baseline,flow,edge:edgePlan,variants:edgeVariants,ict:ictShadow,prewave});
- return {target,observedAt:now,source,quoteAt:tick.sourceTime,mid:tick.price,edgePlan,edgeVariants,unifiedDecision,
+ const priceSetupAudit=capturePriceSetupAudit({now,target,bars,mid:tick.price,atr,flow,ict:ictShadow,ictStructureReady:ictContext?.ready===true});
+ return {target,observedAt:now,source,quoteAt:tick.sourceTime,mid:tick.price,edgePlan,edgeVariants,unifiedDecision,priceSetupAudit,
    ...(prewave?{prewave}:{}),
    ...(ictShadow?{ictShadow}:{}),
    ...(compressionShadow?{compressionShadow}:{}),
@@ -239,7 +241,7 @@ export function marketMemoryReport(rows:readonly MarketMemoryRow[]){
    const rs=all.filter(r=>r.outcome==='SETTLED'),strong=rs.filter(r=>Math.abs(r.moveAtr??0)>=1);
    return {key,n:rs.length,strong:strong.length,strongUp:strong.filter(r=>r.direction==='BUY').length,
    strongDown:strong.filter(r=>r.direction==='SELL').length,flowCovered:rs.filter(r=>r.flowSources>=2).length};
- }),compressionShadow:compressionShadowReport(rows),ictShadow:ictShadowReport(rows),prewave:prewaveReport(rows),edgeChallenge:goldEdgeReport(rows),edgeVariants:goldVariantReport(rows),unified:unifiedGoldReport(rows),entryTiming:goldEntryTimingReport(rows),scope:'FORWARD_RESEARCH_NO_TRADE_PROFIT'};
+ }),compressionShadow:compressionShadowReport(rows),ictShadow:ictShadowReport(rows),prewave:prewaveReport(rows),edgeChallenge:goldEdgeReport(rows),edgeVariants:goldVariantReport(rows),unified:unifiedGoldReport(rows),entryTiming:goldEntryTimingReport(rows),priceSetupAudit:priceSetupAuditReport(rows),scope:'FORWARD_RESEARCH_NO_TRADE_PROFIT'};
 }
 
 export function mergeMarketMemory(now:number,...inputs:unknown[]){return mergeMemoryForSources(now,['Biquote · MT5 XAUUSD candles','Deriv · XAUUSD'],GOLD_MEMORY_LIMIT,...inputs);}

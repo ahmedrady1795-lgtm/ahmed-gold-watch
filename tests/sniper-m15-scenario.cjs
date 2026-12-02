@@ -194,11 +194,12 @@ const theme=fs.readFileSync('app/m15-scenario-first.css','utf8');
 const layout=fs.readFileSync('app/layout.tsx','utf8');
 const summaryPos=chart.indexOf('<SniperM15Summary');
 const chartPos=chart.indexOf('className="sniper-m15-chart-box"');
-const diagnosticPos=chart.indexOf('className="sniper-m15-diagnostics"');
-assert.ok(summaryPos>chartPos&&summaryPos<diagnosticPos,
- 'optional long M15 scenario details follow the real chart instead of pushing it down');
-assert.ok(diagnosticPos>chartPos,
- 'radar and metrics follow the chart in collapsed optional details');
+const diagnosticPos=chart.indexOf('<details className="sniper-hunt-advanced">',chartPos);
+const legacyAuditPos=chart.indexOf('<details className="sniper-performance-drawer">',diagnosticPos);
+assert.ok(chartPos>0&&diagnosticPos>chartPos&&summaryPos>diagnosticPos&&legacyAuditPos>summaryPos,
+ 'scenario and old metrics remain inside the consolidated optional analysis below the real chart');
+assert.doesNotMatch(chart,/<details className="sniper-m15-diagnostics">/,
+ 'no duplicate diagnostics panel');
 assert.doesNotMatch(chart,/className=\{'sniper-live-opportunity/,
  'long live opportunity card is removed entirely; only the on-chart early decision remains');
 assert.match(chart,/data-qannas-chart-signal=\{commandState\}/,
