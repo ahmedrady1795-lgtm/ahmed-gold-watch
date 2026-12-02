@@ -117,7 +117,7 @@ export default function SniperOpportunityMarkers(p:Props){
  }
  // Keep real historical PRE-break observations labelled by direction,
  // even if they have expired or failed. Do not retroactively call them trades.
- for(const r of earlyShown.filter(r=>!nearCurrent(r)&&(!p.compactObservations||currentEarly(r))).slice(0,1)){
+ for(const r of earlyShown.filter(r=>!nearCurrent(r)).slice(0,1)){
    const px=p.timeX(r.issuedAt),py=p.py(r.priceAt);
    const chosen=placeLabel(px,py,72,18,r.side==='BUY'?26:-26);
    if(chosen)earlyLabels.set(r.id,chosen);
@@ -128,10 +128,10 @@ export default function SniperOpportunityMarkers(p:Props){
  const m5Labels=new Map<string,{x:number;y:number}>();
  const m5Named:MovementProof[]=[];
  const order=(kind:string)=>kind==='OPEN'?0:kind==='FOLLOW'?1:2;
- const m5CaptionCandidates=(p.compactObservations?[]:[...m5Issued]).sort((a,b)=>
+ const m5CaptionCandidates=[...m5Issued].sort((a,b)=>
    order(a.kind)-order(b.kind)||b.issuedAt-a.issuedAt);
  for(const r of m5CaptionCandidates){
-   if(m5Labels.size>=2)break;
+   if(m5Labels.size>=(p.compactObservations?1:2))break;
    // The shared label placer already reserves the active marker and earlier
    // captions. Allow a nearby observation to move its caption, not its dot.
    if(m5Named.some(s=>s.side===r.side&&s.kind===r.kind))continue;
@@ -200,7 +200,7 @@ export default function SniperOpportunityMarkers(p:Props){
            y={earlyLabels.get(r.id)!.y+3} textAnchor="middle"
            direction="rtl" fontSize="11" fontWeight="900" fill={ink}
            stroke="#07111b" strokeWidth="2.6" paintOrder="stroke">
-           {(current?'ترقب ':'رصد سابق ')+(buy?'شراء':'بيع')+(ended?' ×':'')}
+           {(current?'ترقب ':'رصد ')+(buy?'شراء':'بيع')+(ended?' ×':'')}
          </text>
        </>}
      </g>;

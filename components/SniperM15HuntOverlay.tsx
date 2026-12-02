@@ -147,11 +147,11 @@ export default function SniperM15HuntOverlay(p:Props){
         {/* Conditional paths only. No fabricated candle body or tick. */}
       </g>
     )}
-    <text x={p.split+8} y={p.top+15} fontSize="10"
-      fontWeight="800" fill="#eac883" textAnchor="start"
+    <text x={p.end-4} y={p.top+15} fontSize="9"
+      fontWeight="800" fill="#eac883" textAnchor="end"
       stroke="#000" strokeWidth="2" paintOrder="stroke" direction="ltr">
       {f.referenceOnly?(f.observation?'M15 · HISTORY':f.sessionBreakOnly?'M15 · SESSION':'M15 · GAP WATCH'):
-        evidence.state==='CONFLICT'?'M15 · FRAME CONFLICT':
+        evidence.state==='CONFLICT'?'تعارض M15':
         !anchored?(p.proof?.status==='NO_DEMONSTRATED_EDGE'?'M15 · CONTEXT':'M15 · DUAL WATCH'):'M15 · EARLY PATH'}
     </text>
     <text x={p.end-4} direction="rtl" y={p.top+32} fontSize="9" fontWeight="800"
@@ -159,7 +159,7 @@ export default function SniperM15HuntOverlay(p:Props){
       textAnchor="start" stroke="#000" strokeWidth="2" paintOrder="stroke">
       {f.referenceOnly?(f.observation?'سياق تاريخي فقط':f.sessionBreakOnly?'استراحة جلسة ضمن التاريخ · مراقبة فقط':'فجوات في المصدر · مساران للمراقبة فقط'):
        blocked?(reached.crossed?'عبور مرصود · بانتظار إغلاقَي M15':
-         p.obstruction?.kind==='SUPPLY'?'عرض أمام الصعود · بانتظار تأكيد':'طلب أمام الهبوط · بانتظار تأكيد'):
+         p.obstruction?.kind==='SUPPLY'?'مقاومة · تأكيد مطلوب':'دعم · تأكيد مطلوب'):
        anchored?(visualSide==='BUY'?'↑ المسار المرجح':'↓ المسار المرجح')+
          (validated?' · اختبار تاريخي أولي':' · يحتاج إثباتًا'):
        p.proof?.status==='NO_DEMONSTRATED_EDGE'?'M15 بلا أفضلية مثبتة · راقب M1/M5':evidence.reason}

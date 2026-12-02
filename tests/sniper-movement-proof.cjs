@@ -98,6 +98,9 @@ assert.match(mirrored,/متابعة هبوط/,'late M5 watch is labeled as follo
 assert.match(mirrored,/data-kind="FOLLOW"/,'older M5 dot stays pinned');
 assert.doesNotMatch(mirrored,/>شراء<|>بيع</,
   'passive direction is never a confirmed trade entry');
+const compact=renderMarker(markerModule.exports.default({...markerProps,compactObservations:true,signal:{phase:'WATCH',side:'WAIT',sourceAt:null,trigger:null,invalidation:null,targets:[]},confirmedPrice:null}));
+assert.match(compact,/data-role="m5-observation-label"/,'compact chart preserves one genuine recorded observation caption');
+assert.doesNotMatch(compact,/>شراء<|>بيع</,'observational caption is not promoted to an entry');
 const panelCaption=fs.readFileSync('components/SniperM15Panel.tsx','utf8');
 assert.match(panelCaption,/py\(movementSignal\.trigger\)>=plotTop/,
  'suppress the duplicate corner headline for the unified visible prebreak marker');
