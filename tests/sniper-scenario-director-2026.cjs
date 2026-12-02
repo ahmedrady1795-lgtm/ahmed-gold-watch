@@ -15,9 +15,12 @@ assert.doesNotMatch(panel,/sniper-intelligence-drawer/,
 assert.doesNotMatch(panel,/<SniperM15PreMoveConsole\b/,
  'early-flow big card is no longer the primary navigation');
 const chart=panel.indexOf('className="sniper-m15-chart-box"');
-const diagnostic=panel.indexOf('className="sniper-m15-diagnostics"');
-assert.ok(chart>=0&&diagnostic>chart,
- 'main chart must precede optional concise diagnostic panel');
+const diagnostic=panel.indexOf('<details className="sniper-chart-command-details">',chart);
+const row=panel.indexOf('className="sniper-diagnostic-mini"',diagnostic);
+assert.ok(chart>=0&&diagnostic>chart&&row>diagnostic,
+ 'main chart precedes consolidated optional engine diagnostics');
+assert.doesNotMatch(panel,/<details className="sniper-m15-diagnostics">/,
+ 'do not restore duplicate diagnostic drawer');
 assert.match(panel,/className="sniper-diagnostic-mini"/,
  'M1 M15 and liquidity diagnostics stay accessible without large cards');
 assert.match(hero,/data-source-ready=\{connected\}/);
