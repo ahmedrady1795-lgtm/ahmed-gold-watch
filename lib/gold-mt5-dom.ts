@@ -31,9 +31,12 @@ export function normalizeMt5GoldDom(raw:unknown,params:{
  tickTimeMs>now+1500||now-tickTimeMs>8000)
   return {sample:null,reason:'STALE_OR_INVALID_BROKER_TICK'};
  const book=raw as any;
- if(book?.available!==true)
-  return {sample:null,reason:typeof book?.reason==='string'?
-    book.reason.slice(0,70):'BROKER_MARKET_BOOK_NOT_SUPPORTED'};
+ if(book?.available!==true){
+  // Provider exception strings are untrusted and may include local/account
+  // diagnostics. Return only known public reason codes, never raw text.
+  const known=['market_book_add_failed','no_valid_two_sided_broker_book','market_book_get_failed'];
+  return {sample:null,reason:known.includes(book?.reason)?book.reason:'BROKER_MARKET_BOOK_NOT_SUPPORTED'};
+ }
  if(book.symbol!=null&&book.symbol!==symbol)
   return {sample:null,reason:'BROKER_SYMBOL_MISMATCH'};
  const at=Number(book.capturedAt);
