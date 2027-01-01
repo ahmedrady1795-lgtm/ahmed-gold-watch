@@ -12,6 +12,7 @@ import "./hunter-cockpit-layout.css";
 import "./qannas-2026.css";
 import "./qannas-scenario-2026.css";
 import "./qannas-chart-focus.css";
+import "./qannas-terminal-2027.css";
 
 export const metadata: Metadata = {
   title: "القناص | Qannas Trading Terminal",

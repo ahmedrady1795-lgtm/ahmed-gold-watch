@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {emptyCrossTickShadow,observeCrossTick,summarizeCrossTick} from '../lib/cross-asset-tick-shadow.ts';
 const T=Date.parse('2027-01-04T04:00:00Z'),state=emptyCrossTickShadow();
-const q=(at,mid,source)=>({at,price:mid,bid:mid-.01,ask:mid+.01,source});
+const q=(at,mid,source)=>({at,price:mid,bid:mid-.01,ask:mid+.01,source,live:true});
 const pair=(s,i,g,b,opts={})=>{
  const now=T+i*1000;
  observeCrossTick(s,now,q(now-(opts.goldAge??0),g,opts.goldSource??'GOLD_FROZEN_TEST'),
@@ -20,6 +20,11 @@ assert.equal(event.outcomes.every(x=>x.status==='PENDING'),true,'future outcomes
 assert.equal(summarizeCrossTick(state,T+50000,true).lastObservation.current,true);
 assert.equal(summarizeCrossTick(state,T+50000,true).lastObservation.goldQuoteAt,T+50000);
 assert.equal(summarizeCrossTick(state,T+50000,false).lastObservation.current,false);
+assert.equal(summarizeCrossTick(state,T+52000,true).lastObservation.current,true);
+assert.equal(summarizeCrossTick(state,T+52001,true).lastObservation.current,false,'provider quote expires even with no new receipt');
+assert.equal(summarizeCrossTick(state,T+52001,true).status,'NO_FRESH_SYNCHRONIZED_PAIR');
+assert.equal(summarizeCrossTick(state,T+52001,true).coverage.freshUntil,null);
+
 for(let i=51;i<=55;i++)pair(state,i,quiet+.05*(i-50),ref(45)+1.5);
 assert.equal(event.outcomes[0].status,'OBSERVED');
 assert.equal(event.outcomes[0].hit,true);
@@ -48,6 +53,8 @@ assert.equal(rejects.rejected.STALE,2);assert.equal(rejects.rejected.SKEW,1);
 assert.equal(rejects.rejected.MISSING,1);assert.equal(rejects.rejected.DUPLICATE,1);
 observeCrossTick(rejects,T+6000,{...q(T+6000,100,'G'),live:false},q(T+6000,100,'B'),true);
 assert.equal(rejects.rejected.STALE,3,'source-reported delayed quote never counts as live');
+observeCrossTick(rejects,T+7000,{...q(T+7000,100,'G'),live:undefined},q(T+7000,100,'B'),true);
+assert.equal(rejects.rejected.STALE,4,'unknown freshness is not a verified live quote');
 assert.equal(rejects.accepted,1);assert.equal(rejects.events.length,0);
 const delayed=emptyCrossTickShadow();
 for(let i=0;i<50;i++)pair(delayed,i,ref(i),ref(i));
@@ -83,3 +90,5 @@ assert.match(ui,/controller\?\.abort\(\)/);
 assert.doesNotMatch(ui,/setInterval\(|order_send\(/);
 assert.match(ui,/آخر رصد سابق/);
 assert.match(ui,/setTimeout\(\(\)=>setError\(true\),ttl\)/,'stale alert cannot persist if next request hangs');
+
+assert.match(ui,/Date\.now\(\)<=freshUntil/,'browser expires the provider deadline independently of HTTP updates');

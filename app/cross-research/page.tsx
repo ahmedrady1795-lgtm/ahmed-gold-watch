@@ -1,3 +1,4 @@
+import QannasResearchNav from '../../components/QannasResearchNav';
 import fs from 'node:fs';
 import path from 'node:path';
 import {auditCrossAssetLag} from '../../lib/cross-asset-lag-research';
@@ -21,8 +22,8 @@ export default function CrossResearch(){
  let r:ReturnType<typeof getReport>|null=null;
  try{r=getReport()}catch{}
  const tick=getCrossTickResearch();
- return <main className="shell" dir="rtl" style={{maxWidth:1060,margin:'0 auto',padding:'18px 14px 48px'}}>
-  <a href="/" className="workspace-scalp-link">← القناص الرئيسي</a>
+ return <main className="shell qannas-research-page" dir="rtl" style={{maxWidth:1060,margin:'0 auto',padding:'18px 14px 48px'}}>
+  <QannasResearchNav current="/cross-research"/>
   <header style={{margin:'24px 0'}}>
    <small style={{color:'#70dfbb',letterSpacing:1}}>QANNAS · PAPER RESEARCH</small>
    <h1 style={{fontSize:'clamp(24px,4vw,38px)',margin:'10px 0'}}>فرق حركة الذهب والبيتكوين</h1>

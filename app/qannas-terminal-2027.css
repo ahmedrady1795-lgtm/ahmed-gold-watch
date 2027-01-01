@@ -1,0 +1,138 @@
+/* Laptop-first Qannas terminal: only presentation and existing data sources. */
+.qannas-terminal {
+  --terminal-bg:#080d15; --terminal-panel:#101924; --terminal-line:#253541;
+  --terminal-muted:#91a5b6; --terminal-accent:#73e5c2;
+  max-width:1800px!important; padding:10px 16px 26px!important;
+  font-variant-numeric:tabular-nums;
+}
+body:has(.qannas-terminal){background:#080d15;}
+.qannas-terminal .sniper-home-head{
+  display:flex; align-items:center; justify-content:space-between;
+  gap:12px; padding:9px 14px!important; border:1px solid #2a3b49!important;
+  border-radius:13px!important; box-shadow:none!important;
+  margin:0 0 8px!important;background:#101924!important;
+}
+.qannas-terminal .sniper-home-head::after{display:none}
+.qannas-terminal .sniper-home-brand{gap:9px; flex-shrink:0}
+.qannas-terminal .sniper-home-emblem{width:36px;height:36px;border-radius:10px!important;
+  color:#a4f5d9!important;background:#16362f!important;box-shadow:none}
+.qannas-terminal .sniper-home-brand strong{font-size:21px;line-height:1.1}
+.qannas-terminal .sniper-home-brand strong span{letter-spacing:1.3px;font-size:10px}
+.qannas-terminal .sniper-home-brand small{font-size:8px;letter-spacing:1px;direction:ltr;margin-top:4px}
+.qannas-terminal .sniper-solo-nav{gap:4px}
+.qannas-terminal .sniper-solo-nav a{border-radius:7px!important;background:transparent!important;
+ border:1px solid transparent!important;padding:7px 10px!important;color:#cfdae3!important;
+ font-size:12px;font-weight:700;min-height:32px;white-space:nowrap}
+.qannas-terminal .sniper-solo-nav a:hover,.qannas-terminal .sniper-solo-nav a:focus-visible{
+  background:#20303b!important;border-color:#3e6269!important;transform:none}
+.qannas-terminal-status{display:flex;align-items:center;gap:14px;flex-shrink:0}
+.qannas-readonly-badge{display:flex;gap:6px;align-items:center;color:#b8d8cb;font-size:11px;white-space:nowrap}
+.qannas-readonly-badge i{width:7px;height:7px;background:#75e2bc;border-radius:50%}
+.qannas-terminal-status time{display:flex;flex-direction:column;text-align:center;gap:2px;font-size:13px;font-weight:750;color:#e1eaf3;min-width:67px}
+.qannas-terminal-status time small{font-size:9px;color:var(--terminal-muted);font-weight:500}
+.qannas-terminal .sniper-home-news{margin:0 0 6px}
+.qannas-terminal .sniper-system-notice{padding:7px 11px;border-radius:8px;font-size:11px;margin-bottom:6px}
+.qannas-terminal .sniper-m15-panel{border:1px solid var(--terminal-line)!important;border-radius:13px!important;
+ background:#0c141d!important;box-shadow:none}
+.qannas-terminal .sniper-m15-panel>.sniper-m15-head{
+ background:#111b26!important;border-bottom:1px solid var(--terminal-line)!important;padding:7px 12px!important;gap:8px;}
+.qannas-terminal .sniper-hunter-workbench{margin:7px 10px 10px!important}
+.qannas-terminal .sniper-m15-view-controls{gap:6px;margin:0 0 8px!important}
+.qannas-terminal .sniper-m15-view-controls button{min-height:30px;font-size:11px;flex:1 1 auto}
+.qannas-chart-desk{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
+.qannas-chart-stage,.qannas-chart-rail{min-width:0;direction:rtl}
+.qannas-chart-rail{display:flex;flex-direction:column;gap:8px}
+.qannas-chart-rail .qannas-market-strip{display:block!important;margin:0!important;min-width:0}
+.qannas-chart-rail .qannas-market-strip:empty{display:none!important}
+.qannas-chart-rail .qannas-meter-card{width:100%;max-width:none;box-sizing:border-box;margin:0}
+.qannas-quote-card{border:1px solid var(--terminal-line);background:#101b25;border-radius:10px;padding:12px;display:grid;gap:7px}
+.qannas-quote-heading{display:flex;justify-content:space-between;align-items:center;gap:7px;flex-wrap:wrap;font-size:13px;font-weight:800}
+.qannas-source-badge{padding:4px 7px;border-radius:5px;background:#312b20;color:#f2d9a4;font-size:10px;white-space:normal}
+.qannas-source-badge[data-state="FRESH"]{color:#8cede0;background:#14342e}
+.qannas-source-badge[data-state="CLOSED"]{color:#e5c48b;background:#352a19}
+.qannas-quote-card>small{color:#a7bccb;line-height:1.45;overflow-wrap:anywhere;font-size:11px}
+.qannas-quote-card>strong{font-size:26px;line-height:1.05;letter-spacing:-.6px;color:#e2edf4;text-align:right}
+.qannas-rail-separator{border-top:1px solid var(--terminal-line);padding-top:8px;color:#91a9b8;font-size:10px}
+.qannas-terminal .sniper-m15-panel .qannas-chart-rail .sniper-command-below{
+ margin:0;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start;
+ border-radius:10px;background:#101b25;border-color:var(--terminal-line);padding:10px;
+}
+.qannas-terminal .qannas-chart-rail .sniper-chart-command-head strong{font-size:15px}
+.qannas-terminal .qannas-chart-rail .sniper-chart-command-details>summary{min-height:30px}
+.qannas-terminal .qannas-chart-rail .sniper-hunt-advanced{margin:0;background:#101b25;border-color:var(--terminal-line)}
+.qannas-terminal .qannas-chart-rail .qannas-audit-counts{grid-template-columns:repeat(2,minmax(0,1fr))}
+.qannas-terminal .qannas-chart-rail .qannas-flow-numbers b{font-size:17px}
+.qannas-terminal .qannas-chart-rail .qannas-flow-venues>summary{min-height:28px}
+.qannas-terminal .qannas-chart-stage .sniper-chart-source-note{font-size:10px;line-height:1.4}
+.qannas-terminal .sniper-m15-chart-box{box-shadow:none!important}
+.qannas-terminal :focus-visible{outline:2px solid var(--terminal-accent);outline-offset:2px;}
+@media(min-width:1000px){
+ .qannas-terminal .sniper-home-head{flex-wrap:nowrap}
+ .qannas-terminal .sniper-solo-nav{flex:1;justify-content:center;flex-wrap:wrap}
+ .qannas-chart-desk{direction:ltr;grid-template-columns:minmax(0,1fr) clamp(228px,21vw,296px);align-items:start}
+ .qannas-terminal .sniper-hunter-center .sniper-m15-chart-box{
+  height:clamp(390px,calc(100dvh - 260px),680px)!important;min-height:390px!important;
+ }
+ .qannas-terminal [data-chart-layout="desktop"] .sniper-price-axis text{font-size:12px}
+ .qannas-terminal .sniper-m15-view-controls button{flex:0 1 auto;min-width:114px;padding-inline:12px}
+ .qannas-terminal .sniper-m15-view-controls{justify-content:flex-start}
+}
+@media(max-width:999px){
+ .qannas-terminal{padding:7px 8px 18px!important}
+ .qannas-terminal .sniper-home-head{padding:8px 10px!important;flex-wrap:wrap}
+ .qannas-terminal .sniper-solo-nav{order:3;width:100%;justify-content:flex-start;gap:3px}
+ .qannas-terminal .sniper-solo-nav a{padding:6px 9px!important;font-size:11px}
+ .qannas-terminal .sniper-home-news{margin:0 0 5px}
+ .qannas-terminal .sniper-hunter-workbench{margin:5px 6px!important}
+}
+@media(max-width:640px){
+ .qannas-terminal{padding:4px 4px 14px!important}
+ .qannas-terminal .sniper-home-brand strong{font-size:18px}
+ .qannas-terminal-status{gap:7px}
+ .qannas-terminal-status time{min-width:59px;font-size:11px}
+ .qannas-readonly-badge{font-size:10px}
+ .qannas-terminal .sniper-m15-view-controls button{font-size:10px;min-height:34px}
+ .qannas-terminal .sniper-m15-panel .sniper-m15-chart-box{height:clamp(510px,77dvh,740px)!important;min-height:510px!important}
+ .qannas-terminal .sniper-hunter-center .sniper-m15-chart-box{height:clamp(510px,77dvh,740px)!important;min-height:510px!important}
+ .qannas-terminal .qannas-chart-rail{display:grid;grid-template-columns:minmax(0,1fr)}
+}
+@media(prefers-reduced-motion:reduce){.qannas-terminal *{scroll-behavior:auto}}
+.qannas-quality-brain{padding:10px 12px;border:1px solid var(--terminal-line);border-radius:10px;background:#101b25;display:grid;gap:8px;min-width:0}
+.qannas-quality-brain>header{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px}
+.qannas-quality-brain>header small{font-size:10px;color:#9eb6c4}
+.qannas-quality-frames{display:grid;gap:6px}
+.qannas-quality-frames>div{display:grid;grid-template-columns:36px minmax(0,1fr);align-items:center;gap:3px 8px;padding:5px 6px;background:#0b151e;border:1px solid #243744;border-radius:6px;min-width:0}
+.qannas-quality-frames strong{font-size:12px;text-align:center;grid-row:span 2;color:#dce7ed}
+.qannas-quality-frames span{font-size:11px;line-height:1.3;color:#e3c98e}
+.qannas-quality-frames small{font-size:10px;color:#9caeb8;line-height:1.25}
+.qannas-quality-frames [data-quality="CURRENT"] span{color:#96e6c5}
+.qannas-quality-brain details{font-size:11px;color:#c2d1d9;border-top:1px solid var(--terminal-line);padding-top:5px}
+.qannas-quality-brain details summary{cursor:pointer;min-height:24px;color:#a6bac7;}
+.qannas-quality-brain details p{line-height:1.5;margin:4px 0;font-size:11px;overflow-wrap:anywhere}
+.qannas-quality-brain details>small{line-height:1.5;display:block;color:#a0b4c1;font-size:10px}
+/* Shared navigation across the research pages. Scrolling tables retain their
+ * actual values and never compress evidence into misleading chart labels. */
+body:has(.qannas-research-page){background:#080d15}
+.qannas-research-page{--terminal-muted:#91a5b6;--terminal-accent:#73e5c2;
+ color:#e2edf4;font-variant-numeric:tabular-nums;}
+.qannas-research-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;
+ border:1px solid #2a3b49;border-radius:12px;padding:10px 12px;background:#101924;margin-bottom:19px;}
+.qannas-research-brand{display:flex;align-items:center;gap:7px;text-decoration:none;color:#e4efef;flex:none;}
+.qannas-research-brand>span{display:grid;place-items:center;background:#16362f;color:#a4f5d9;border:1px solid #4f857b;
+ width:33px;height:33px;border-radius:9px;font-size:23px;line-height:1;}
+.qannas-research-brand b{font-size:15px;line-height:1.05;}
+.qannas-research-brand small{display:block;font-size:8px;letter-spacing:1.5px;color:#80cfbd;margin-top:4px;}
+.qannas-research-nav nav{display:flex;align-items:center;gap:3px;flex-wrap:wrap;justify-content:center;flex:1;min-width:0}
+.qannas-research-nav nav>a{font-size:12px;padding:7px 8px;border-radius:6px;border:1px solid transparent;color:#c7d4de;font-weight:700;text-decoration:none;white-space:nowrap}
+.qannas-research-nav nav>a[aria-current=page]{color:#b6f5df;border-color:#3a796e;background:#17392f;}
+.qannas-research-nav nav>a:hover,.qannas-research-nav nav>a:focus-visible{border-color:#426c75;background:#20313a;color:#e1f6f0;}
+.qannas-research-page>header:not(.qannas-research-nav){border-bottom:1px solid #263946;padding-bottom:14px}
+.qannas-research-page th{font-weight:750;color:#e3edf4;background:#10212e;}
+.qannas-research-page td,.qannas-research-page th{line-height:1.5;}
+.qannas-research-page tbody tr:hover{background:#193141}
+.qannas-research-page :focus-visible{outline:2px solid #73e5c2;outline-offset:2px}
+@media(max-width:900px){
+ .qannas-research-nav{flex-wrap:wrap;gap:8px;padding:9px 10px;margin-bottom:14px}
+ .qannas-research-nav nav{width:100%;flex:1 0 100%;order:3;justify-content:flex-start}
+ .qannas-research-nav nav>a{font-size:11px;padding:6px 8px}
+}

@@ -36,8 +36,18 @@ assert.match(css,/sniper-m15-chart-box \.sniper-chart-command\{/,
  'chart sidebar must have a dedicated responsive overlay');
 // SVG has W=492, last real M5 is x=320, price axis starts x=422.
 // Keep the decision rail inside 320..422, never over fresh candles.
-assert.match(panel,/const W=492,H=704,left=8,split=320,end=422/,
- 'the chart-candle and side rail geometry must stay explicit');
+assert.match(panel,/const \{W,H,left,split,end,plotTop,plotBottom\}=chartGeometry/,
+ 'the chart uses measured layout geometry without changing data');
+const {qannasChartGeometry}=require('../lib/qannas-chart-geometry.ts');
+assert.deepEqual(qannasChartGeometry(false),{W:492,H:704,left:8,split:320,end:422,plotTop:26,plotBottom:671});
+for(const [width,height] of [[720,390],[1000,480],[1366,600],[1800,680]]){
+ const g=qannasChartGeometry(true,width,height);
+ assert.equal(g.W,width); assert.equal(g.H,height);
+ assert.ok(g.left<g.split&&g.split<g.end&&g.end<g.W);
+ assert.equal(g.W-g.end,92,'dedicated price axis, outside candle field');
+ assert.equal(g.plotBottom,g.H-34);
+}
+assert.match(panel,/new ResizeObserver\(measure\)/);
 assert.match(css,/left:calc\(65\.04% \+ 2px\)/,
  'signal card must start AFTER the last real M5 candle (320/492)');
 assert.match(css,/right:14\.23%/,

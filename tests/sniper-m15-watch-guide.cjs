@@ -73,8 +73,11 @@ const panel=fs.readFileSync('components/SniperM15Panel.tsx','utf8');
 const summary=fs.readFileSync('components/SniperM15Summary.tsx','utf8');
 assert.match(panel,/showWatchGuide=!projected.ready&&watchGuide.ready/,
   'watch-only analysis is independent of frozen/qualified trade signals');
-assert.match(panel,/split=320,end=422/,
-  'real M5 candles retain a fixed M15 context and compact chart command rail');
+assert.match(panel,/const \{W,H,left,split,end,plotTop,plotBottom\}=chartGeometry/,
+  'real M5 candles retain a measured separate M15 context and price axis');
+const {qannasChartGeometry}=require('../lib/qannas-chart-geometry.ts');
+assert.equal(qannasChartGeometry(false).split,320);
+assert.equal(qannasChartGeometry(false).end,422);
 assert.match(panel,/className="sniper-m15-watch-guide"/,
   'actual M15 chart renders two branches rather than hiding the scenario');
 assert.match(panel,/const projected=aligned\?\.scenario\?\?noScenario/,

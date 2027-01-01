@@ -34,14 +34,14 @@ assert.match(chart,/const projectedStride=\(end-split-8\)\/Math\.max\(12,rendere
 assert.match(chart,/className="sniper-m15-conditional-route"/);
 assert.doesNotMatch(chart,/futureCandleWidth|sniper-m15-projected|M15 · FORECAST/,
  'future OHLC candles must not be rendered');
-assert.match(chart,/const realCandleWidth=clamp\(actualStride\*\.68,\.8,5\.2\);/);
+assert.match(chart,/const realCandleWidth=clamp\(actualStride\*\.68,\.8,W>600\?12:5\.2\);/);
 assert.match(chart,/const longer=buildM15Scenario\(\{\.\.\.modelInput,steps:48\}\)/);
 assert.match(chart,/const scenario=buildM15Scenario\(\{\.\.\.modelInput,steps:12\}\)/);
 assert.match(chart,/const visualBars=prefixMatches\?longer\.bars:scenario\.bars/);
 assert.match(chart,/targetRoute\?\.bars\.slice\(elapsedSteps\)\?\?displayBars/,
  'full conditional route is displayed without rewriting the first 12 scored bars');
-assert.match(chart,/split=320,end=422/,
- 'real M5 candles and twelve M15 path steps have a fixed pane with compact signal rail');
+assert.match(chart,/const \{W,H,left,split,end,plotTop,plotBottom\}=chartGeometry/,
+ 'real M5 candles and twelve M15 path steps have separate responsive panes');
 assert.match(chart,/bars:scenario\.bars\.map\(b=>/,'proof ledger only stores 12 genuine scored bars');
 assert.match(chart,/const displayBars=aligned\?\.visualBars\?\.slice\(elapsedSteps\)\?\?shownBars/);
 assert.doesNotMatch(chart,/sniper-m15-signal-mark|signalMarks/,

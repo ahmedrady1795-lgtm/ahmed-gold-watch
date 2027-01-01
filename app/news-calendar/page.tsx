@@ -1,3 +1,4 @@
+import QannasResearchNav from '../../components/QannasResearchNav';
 import {officialUsd2027Schedule,USD_2027_SOURCES,USD_2027_SCHEDULE_CHECKED,USD_2027_STRATEGY_MEETING} from '../../lib/news-official-2027';
 export const metadata={title:'القناص | تقويم أخبار الدولار 2027'};
 const names={NFP:'الوظائف الأمريكية (NFP)',CPI:'أسعار المستهلك (CPI)',PPI:'أسعار المنتجين (PPI)',PCE:'الدخل والإنفاق (PCE)',FOMC:'قرار الفائدة (FOMC)'};
@@ -5,8 +6,8 @@ const fmt=(n:number)=>new Date(n).toLocaleString('en-GB',{timeZone:'Asia/Dubai',
 const monthNames=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 export default function NewsCalendar(){
  const records=officialUsd2027Schedule();
- return <main className="shell" dir="rtl" style={{maxWidth:1120,margin:'0 auto',padding:'18px 14px 48px'}}>
-  <a href="/" className="workspace-scalp-link">← القناص الرئيسي</a>
+ return <main className="shell qannas-research-page" dir="rtl" style={{maxWidth:1120,margin:'0 auto',padding:'18px 14px 48px'}}>
+  <QannasResearchNav current="/news-calendar"/>
   <header style={{margin:'24px 0'}}>
    <small style={{color:'#70dfbb',letterSpacing:1}}>QANNAS · OFFICIAL USD CALENDAR</small>
    <h1 style={{fontSize:'clamp(25px,4vw,40px)',margin:'10px 0'}}>تقويم أخبار الذهب والدولار 2027</h1>

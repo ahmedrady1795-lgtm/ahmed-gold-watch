@@ -10,6 +10,8 @@ import {usePaxgComparison,usePaxgFlow} from './usePaxgComparison';
 import type {PaxgSide} from '../lib/paxg-flow';
 import {observeGoldProxyFlow} from '../lib/gold-proxy-readout';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {qannasChartGeometry} from '../lib/qannas-chart-geometry';
+import MarketQualityBrain from './MarketQualityBrain';
 import SniperM15Summary from './SniperM15Summary';
 import IctH4Chart from './IctH4Chart';
 import GlobalGoldFlow from './GlobalGoldFlow';
@@ -97,6 +99,23 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
  journals?:any;audit?:any;auditLoaded?:boolean;
 }){
  const [chosen,setChosen]=useState<'GOLD'|'BTC'>('GOLD');
+ const chartBox=useRef<HTMLDivElement|null>(null);
+ const [chartGeometry,setChartGeometry]=useState(()=>qannasChartGeometry(false));
+ useEffect(()=>{
+   const el=chartBox.current;
+   if(!el||typeof ResizeObserver==='undefined')return;
+   const media=window.matchMedia('(min-width: 1000px)');
+   const measure=()=>{
+     const next=qannasChartGeometry(media.matches,el.clientWidth,el.clientHeight);
+     setChartGeometry(old=>old.W===next.W&&old.H===next.H&&old.split===next.split?old:next);
+   };
+   const observer=new ResizeObserver(measure);
+   observer.observe(el);
+   media.addEventListener('change',measure);
+   measure();
+   return()=>{observer.disconnect();media.removeEventListener('change',measure);};
+ },[]);
+
  const [showLiquidity,setShowLiquidity]=useState(true);
  const [showExtra,setShowExtra]=useState(false);
   const [showIctH4,setShowIctH4]=useState(false);
@@ -1231,8 +1250,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
    price,priceFresh:freshObservation&&m.historyFresh,
    now,radar:liveRadar,m1:entryCandle
  });
- const W=492,H=704,left=8,split=320,end=422,
-   plotTop=26,plotBottom=H-33;
+ const {W,H,left,split,end,plotTop,plotBottom}=chartGeometry;
  // A single absolute price axis contains EVERY currently valid target and
  // stop. No fake vertical positioning of offscreen targets.
  const historyZoneSpan=trueHistory.length?
@@ -1300,7 +1318,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
  // Identical M15 candle geometry on both sides. The original forecast is
  // 12 scored hypothesis bars plus an explicitly unscored target illustration.
  const projectedStride=(end-split-8)/Math.max(12,renderedBars.length);
- const realCandleWidth=clamp(actualStride*.68,.8,5.2);
+ const realCandleWidth=clamp(actualStride*.68,.8,W>600?12:5.2);
   // Display a maximum of five DISTINCT actual OHLC zones. Several demand,
  // rejection and sweep levels can occupy the exact same pixels; painting
  // each translucent band over the others created the misleading red blob.
@@ -1547,44 +1565,12 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
        title="مد مسار السعر المشروط دون أي شموع مستقبلية">
        {showHistoricalExtension?'أول 12 خطوة':'مد المسار للأهداف'}</button>}
    </div>
-   <div className="qannas-market-strip">
-   {asset==='GOLD'&&<aside className="qannas-meter-card"
-     data-gold-proxy-status={goldProxyReadout?.status} data-gold-perp-status={goldPerpReadout?.status}
-     data-meter-state={displayedGold.state} data-qannas-liquidity-state={liquidityReadout.state} title={displayedGold.detail}>
-     <div className="gold-liquidity-meter qannas-compact-flow" data-meter-state={displayedGold.state}>
-       <div className="qannas-flow-head"><b className="gold-meter-label">السيولة</b><small title="عدد مصادر التنفيذ الحديثة من المصادر الموصولة">{displayedGold.liveSources}/{GOLD_LIQUIDITY_SOURCE_COUNT} · {displayedGold.ageSeconds!=null?displayedGold.ageSeconds+'ث':'—'}{displayedGold.displayStatus==='LAST'?' · آخر قراءة':displayedGold.state==='CONFLICT'?' · ⚠':displayedGold.liveSources===1?' · جزئي':displayedGold.liveSources>1?' · LIVE':''}</small></div>
-       <div className="qannas-flow-numbers" data-stale={displayedGold.displayStatus==='LAST'}>
-         <b>شراء {displayedGold.buyPct!=null?displayedGold.buyPct+'%':'—'}</b>
-         <b>بيع {displayedGold.sellPct!=null?displayedGold.sellPct+'%':'—'}</b>
-       </div>
-       <div className="gold-meter-battery" aria-label="نسب التنفيذ الموزونة؛ ليست كامل سيولة الذهب"
-         style={{display:'block',height:8,borderRadius:5,overflow:'hidden',
-           background:displayedGold.buyPct!=null?
-             'linear-gradient(to right,'+(displayedGold.displayStatus==='LAST'?'#728691':'#62e6b0')+' 0%,'+(displayedGold.displayStatus==='LAST'?'#728691':'#62e6b0')+' '+displayedGold.buyPct+'%,'+(displayedGold.displayStatus==='LAST'?'#475761':'#fa92a4')+' '+displayedGold.buyPct+'%,'+(displayedGold.displayStatus==='LAST'?'#475761':'#fa92a4')+' 100%)':'#293745'}}/>
-       <details className="qannas-flow-venues">
-         <summary>تفاصيل السيولة · {displayedGold.liveSources}/{GOLD_LIQUIDITY_SOURCE_COUNT}</summary>
-       <div className="qannas-flow-mini" aria-label="شراء وبيع لحظي ومستمر">
-         {([5,15,30,60] as const).map(seconds=>{const w=displayedGold.pressureWindows?.find(x=>x.seconds===seconds);return <div key={seconds} title={w?w.sources.length+' مصدر · '+w.count+' تنفيذ مرصود':'لا توجد عينة مؤهلة لهذه الفترة'}><small>{seconds}ث{w?' · '+w.sources.length:''}</small><b>{w?w.buyPct+'%':'—'}</b><b>{w?w.sellPct+'%':'—'}</b></div>;})}
-       </div>
-         <small>المصادر الموصولة</small>
-         <div className="qannas-flow-venue-row"><small>المصدر</small><small>شراء</small><small>بيع</small><small title="مساهمة المصدر في المتوسط الموزون">الوزن</small></div>
-         {GOLD_LIQUIDITY_SOURCES.map(source=>{
-           const r=displayedGold.venueRatios?.find(v=>v.source===source);
-           const name=source.split(' ')[0]+' '+(source.includes('PAXG')?'PAXG':'XAU');
-           return <div key={source} className="qannas-flow-venue-row" title={r?name+' · '+r.count+' تنفيذ · '+Math.floor((now-r.at)/1000)+'ث':'لا توجد قراءة حديثة'}>
-             <small>{name}</small><b>{r?r.buyPct+'%':'—'}</b><b>{r?r.sellPct+'%':'—'}</b><small>{r?r.weightPct.toFixed(1)+'%':'—'}</small>
-           </div>;
-         })}
-         <small>عينات تنفيذ بديلة، وليست إجمالي سيولة XAUUSD.</small>
-         {(goldPerp?.crossFlow?.researchSources??[]).map(r=>{const fresh=r.status==='LIVE'&&r.sample&&r.sample.at<=now&&now-r.sample.at<=10000;return <div key={r.source} className="qannas-flow-venue-row" title={"مصدر تجريبي لا يدخل في نسبة السيولة أو القنص"+(r.error?" · "+r.error:"")+(!fresh&&Number(r.retryInSeconds)>0?" · مهلة المصدر وقت الرصد: "+r.retryInSeconds+"ث":"")}><small>{r.source}<br/>{fresh?"حديث":r.sample?"بيانات قديمة":r.error==="NO_FRESH_QUALIFIED_TRADES"?"لا صفقات حديثة":"غير متاح"}</small><b>{fresh?r.sample!.buyPct+'%':'—'}</b><b>{fresh?r.sample!.sellPct+'%':'—'}</b><small>0%</small></div>;})}
-       </details>
-     </div>
-   </aside>}
-   </div>
+   <div className="qannas-chart-desk">
+   <div className="qannas-chart-stage">
    {showIctH4&&<IctH4Chart hours={x?.chartHigherFrames?.h1} now={now} asset={asset} source={x?.candleSource} decision={ictDecision}/>}
     {/* Compact signal status is printed INSIDE real M5 SVG, not a giant paragraph. */}
-   <div className="sniper-m15-chart-box" id="sniper-performance"
-     data-clean={!showExtra}>
+   <div className="sniper-m15-chart-box" id="sniper-performance" ref={chartBox}
+     data-clean={!showExtra} data-chart-layout={W>600?'desktop':'compact'}>
      <svg viewBox={'0 0 '+W+' '+H} role="img" aria-label={
          (projected.ready?'شموع M5 حقيقية ومسار M15 مشروط بلا شموع مستقبلية؛ ليس توقعًا مضمونًا. ':
            showWatchGuide?'شموع M5 مغلقة ومساران مشروطان من ATR للمراقبة، وليسا توقع شموع أو أوامر. ':
@@ -2175,6 +2161,59 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
      </svg>
 
    </div>
+     <small className="sniper-chart-source-note">
+       شموع M5 فعلية · {String(x?.candleSource||'المصدر غير متاح')}
+     </small>
+   </div>
+   <div className="qannas-chart-rail" aria-label="لوحة مراقبة السوق">
+     <section className="qannas-quote-card">
+       <div className="qannas-quote-heading">
+         <span dir="ltr">{asset==='GOLD'?'XAU/USD':'BTC/USD'}</span>
+         <span className="qannas-source-badge" data-state={!marketOpen?'CLOSED':freshObservation?'FRESH':'HISTORY'}>
+           {!marketOpen?'السوق مغلق':freshObservation?'مصدر حديث':'مراجعة / غير حديث'}
+         </span>
+       </div>
+       <small>آخر إغلاق M5 مرصود</small>
+       <strong dir="ltr">{n(latestClosed?.close)}</strong>
+       <small>{latestClosed? h(latestClosed.time+300000)+' الإمارات · ':''}{String(x?.candleSource||'المصدر غير متاح')}</small>
+       <div className="qannas-rail-separator">الرصد والتحليل فقط</div>
+     </section>
+     <MarketQualityBrain now={now} marketOpen={marketOpen} historical={historicalOnly||providerTransition}
+       m1={x?.chartCandles} m5={x?.chartHigherFrames?.m5} m15={x?.chartHigherFrames?.m15}/>
+   <div className="qannas-market-strip">
+   {asset==='GOLD'&&<aside className="qannas-meter-card"
+     data-gold-proxy-status={goldProxyReadout?.status} data-gold-perp-status={goldPerpReadout?.status}
+     data-meter-state={displayedGold.state} data-qannas-liquidity-state={liquidityReadout.state} title={displayedGold.detail}>
+     <div className="gold-liquidity-meter qannas-compact-flow" data-meter-state={displayedGold.state}>
+       <div className="qannas-flow-head"><b className="gold-meter-label">السيولة</b><small title="عدد مصادر التنفيذ الحديثة من المصادر الموصولة">{displayedGold.liveSources}/{GOLD_LIQUIDITY_SOURCE_COUNT} · {displayedGold.ageSeconds!=null?displayedGold.ageSeconds+'ث':'—'}{displayedGold.displayStatus==='LAST'?' · آخر قراءة':displayedGold.state==='CONFLICT'?' · ⚠':displayedGold.liveSources===1?' · جزئي':displayedGold.liveSources>1?' · LIVE':''}</small></div>
+       <div className="qannas-flow-numbers" data-stale={displayedGold.displayStatus==='LAST'}>
+         <b>شراء {displayedGold.buyPct!=null?displayedGold.buyPct+'%':'—'}</b>
+         <b>بيع {displayedGold.sellPct!=null?displayedGold.sellPct+'%':'—'}</b>
+       </div>
+       <div className="gold-meter-battery" aria-label="نسب التنفيذ الموزونة؛ ليست كامل سيولة الذهب"
+         style={{display:'block',height:8,borderRadius:5,overflow:'hidden',
+           background:displayedGold.buyPct!=null?
+             'linear-gradient(to right,'+(displayedGold.displayStatus==='LAST'?'#728691':'#62e6b0')+' 0%,'+(displayedGold.displayStatus==='LAST'?'#728691':'#62e6b0')+' '+displayedGold.buyPct+'%,'+(displayedGold.displayStatus==='LAST'?'#475761':'#fa92a4')+' '+displayedGold.buyPct+'%,'+(displayedGold.displayStatus==='LAST'?'#475761':'#fa92a4')+' 100%)':'#293745'}}/>
+       <details className="qannas-flow-venues">
+         <summary>تفاصيل السيولة · {displayedGold.liveSources}/{GOLD_LIQUIDITY_SOURCE_COUNT}</summary>
+       <div className="qannas-flow-mini" aria-label="شراء وبيع لحظي ومستمر">
+         {([5,15,30,60] as const).map(seconds=>{const w=displayedGold.pressureWindows?.find(x=>x.seconds===seconds);return <div key={seconds} title={w?w.sources.length+' مصدر · '+w.count+' تنفيذ مرصود':'لا توجد عينة مؤهلة لهذه الفترة'}><small>{seconds}ث{w?' · '+w.sources.length:''}</small><b>{w?w.buyPct+'%':'—'}</b><b>{w?w.sellPct+'%':'—'}</b></div>;})}
+       </div>
+         <small>المصادر الموصولة</small>
+         <div className="qannas-flow-venue-row"><small>المصدر</small><small>شراء</small><small>بيع</small><small title="مساهمة المصدر في المتوسط الموزون">الوزن</small></div>
+         {GOLD_LIQUIDITY_SOURCES.map(source=>{
+           const r=displayedGold.venueRatios?.find(v=>v.source===source);
+           const name=source.split(' ')[0]+' '+(source.includes('PAXG')?'PAXG':'XAU');
+           return <div key={source} className="qannas-flow-venue-row" title={r?name+' · '+r.count+' تنفيذ · '+Math.floor((now-r.at)/1000)+'ث':'لا توجد قراءة حديثة'}>
+             <small>{name}</small><b>{r?r.buyPct+'%':'—'}</b><b>{r?r.sellPct+'%':'—'}</b><small>{r?r.weightPct.toFixed(1)+'%':'—'}</small>
+           </div>;
+         })}
+         <small>عينات تنفيذ بديلة، وليست إجمالي سيولة XAUUSD.</small>
+         {(goldPerp?.crossFlow?.researchSources??[]).map(r=>{const fresh=r.status==='LIVE'&&r.sample&&r.sample.at<=now&&now-r.sample.at<=10000;return <div key={r.source} className="qannas-flow-venue-row" title={"مصدر تجريبي لا يدخل في نسبة السيولة أو القنص"+(r.error?" · "+r.error:"")+(!fresh&&Number(r.retryInSeconds)>0?" · مهلة المصدر وقت الرصد: "+r.retryInSeconds+"ث":"")}><small>{r.source}<br/>{fresh?"حديث":r.sample?"بيانات قديمة":r.error==="NO_FRESH_QUALIFIED_TRADES"?"لا صفقات حديثة":"غير متاح"}</small><b>{fresh?r.sample!.buyPct+'%':'—'}</b><b>{fresh?r.sample!.sellPct+'%':'—'}</b><small>0%</small></div>;})}
+       </details>
+     </div>
+   </aside>}
+   </div>
    <aside className={'sniper-chart-command sniper-command-below is-'+commandState.toLowerCase()}
      data-qannas-chart-signal={commandState}
      data-qannas-chart-side={commandSide}
@@ -2249,9 +2288,8 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
        marketOpen={marketOpen} onSignal={onChartLead} compact/>
    </aside>
      {asset==='GOLD'&&<GoldDecisionAudit packet={goldDecisionAudit} source={String(x?.candleSource||'')} now={now}/>}
-     <small className="sniper-chart-source-note">
-       شموع M5 فعلية · {String(x?.candleSource||'المصدر غير متاح')}
-     </small>
+   </div>
+   </div>
       <details className="sniper-hunt-advanced">
       <summary>تفاصيل التحليل <span aria-hidden="true">＋</span></summary>
      {asset==='GOLD'&&<GlobalGoldFlow now={now}/>}

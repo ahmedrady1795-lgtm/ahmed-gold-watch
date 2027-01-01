@@ -10,7 +10,7 @@ RUN node tests/scalp-early-execution.cjs
 RUN node tests/btc-quote-coherence.cjs
 RUN node tests/gold-early-execution.cjs
 RUN node tests/btc-opening-memory.mjs && node tests/gold-market-memory.mjs && node tests/gold-stream-m1.mjs && node tests/paxg-flow.cjs && node tests/gold-liquidity-continuity.cjs && node tests/local-candle-ml.cjs
-RUN node tests/sniper-chart-command.cjs && node tests/sniper-gold-local-watch.cjs
+RUN node tests/sniper-chart-command.cjs && node tests/sniper-gold-local-watch.cjs && node tests/qannas-market-quality.cjs && node tests/qannas-research-navigation.cjs
 RUN node tests/market-lead-ai.cjs && node tests/sniper-m5-visible-prebreak.cjs
 RUN node tests/sniper-m1-reclaim-watch.cjs
 RUN node tests/ai-health-recovery.cjs
@@ -29,6 +29,7 @@ RUN node tests/gc-futures-feed.cjs && node tests/institutional-preparation-radar
 RUN node tests/sniper-m15-focus-watch.cjs && node tests/sniper-market-structure.cjs && node tests/sniper-hunter-layout.cjs && node tests/sniper-smart-money-hunter.cjs && node tests/sniper-m15-observer.cjs && node tests/sniper-no-future-candles.cjs && node tests/sniper-m15-chart-clean.cjs && node tests/sniper-m15-watch-guide.cjs && node tests/sniper-m1-candle-hunter.cjs && node tests/sniper-m1-priority.cjs
 RUN node tests/sniper-live-opportunity.cjs && node tests/sniper-movement-proof.cjs && node tests/sniper-m5-candle-lean.cjs && node tests/sniper-early-setup.cjs
 RUN node tests/spot-radar.cjs && node tests/spot-accumulation.cjs && node tests/binance-cooldown.cjs
+RUN node --experimental-strip-types tests/brain-stability.mjs
 RUN node tests/ai-transport-regression.cjs && node tests/neural-request-budget.cjs && node tests/sniper-health.cjs && node tests/health-view.cjs && node tests/brain-evidence-page.cjs && node tests/mt5-public-view.cjs
 # Source outages, malformed AI flags and stale free-tier readiness are release regressions.
 RUN node tests/gold-extra-venues.cjs && node --experimental-strip-types tests/gold-extra-venue-recovery.mjs && node --experimental-strip-types tests/ai-certification-strict.mjs && node --experimental-strip-types tests/sniper-health-config.mjs

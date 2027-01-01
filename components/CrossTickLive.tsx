@@ -7,6 +7,7 @@ const percent=(v:number|null)=>v==null?'—':v.toFixed(2)+'%';
 const signed=(v:number)=>Number.isFinite(v)?(v>0?'+':'')+v.toFixed(2):'—';
 export default function CrossTickLive({initial}:{initial:Tick}){
  const [tick,setTick]=useState(initial),[error,setError]=useState(false);
+ const [providerExpired,setProviderExpired]=useState(true);
  useEffect(()=>{
   let stopped=false,timer:ReturnType<typeof setTimeout>|null=null,controller:AbortController|null=null;
   const clear=()=>{if(timer!=null)clearTimeout(timer);timer=null};
@@ -36,11 +37,21 @@ export default function CrossTickLive({initial}:{initial:Tick}){
   const deadline=setTimeout(()=>setError(true),ttl);
   return ()=>clearTimeout(deadline);
  },[tick.checkedAt]);
- const current=!error&&tick.lastObservation?.current===true&&tick.status==='COLLECTING';
+ // The provider-clock deadline is independent from the HTTP receipt TTL.
+ const freshUntil=tick.coverage.freshUntil;
+ useEffect(()=>{
+  setProviderExpired(freshUntil==null||Date.now()>freshUntil);
+  if(freshUntil==null)return;
+  const timer=setTimeout(()=>setProviderExpired(true),Math.max(0,freshUntil-Date.now()+1));
+  return ()=>clearTimeout(timer);
+ },[freshUntil,tick.checkedAt]);
+ const current=!error&&!providerExpired&&freshUntil!=null&&Date.now()<=freshUntil&&
+   tick.lastObservation?.current===true&&tick.status==='COLLECTING';
+ const quoteCurrent=!error&&!providerExpired&&freshUntil!=null&&Date.now()<=freshUntil&&tick.status==='COLLECTING';
  return (
   <section style={{background:'#0e202c',padding:13,borderRadius:12,border:'1px solid #254251',marginBottom:22}}>
    <h2 style={{fontSize:19,marginTop:0}}>رصد بحثي مستقبلي للثواني</h2>
-   <p style={{color:'#f2d38a'}}>{tick.status==='MARKET_CLOSED'?'سوق الذهب مغلق؛ لا نحتسب غياب السعر حركة بطيئة.':tick.status==='NO_FRESH_SYNCHRONIZED_PAIR'?'لا يوجد زوج أسعار متزامن حديث صالح للاختبار.':'يجمع ملاحظات مرجعية، وليس إشارات دخول.'}</p>
+   <p style={{color:'#f2d38a'}}>{tick.status==='MARKET_CLOSED'?'سوق الذهب مغلق؛ لا نحتسب غياب السعر حركة بطيئة.':!quoteCurrent?'لا يوجد زوج أسعار متزامن حديث صالح للاختبار.':'يجمع ملاحظات مرجعية، وليس إشارات دخول.'}</p>
    {error&&<p role="status" style={{color:'#f2d38a'}}>تعذر التحديث؛ القراءة السابقة تاريخية الآن، لا نعرضها كرصد حالي.</p>}
    {tick.lastObservation&&<div aria-live="polite" style={{border:'1px solid '+(current?'#70dfbb':'#526678'),background:current?'#16352d':'#17232e',borderRadius:10,padding:12,margin:'12px 0',lineHeight:1.7}}>
     <strong style={{color:current?'#70dfbb':'#bbcad9'}}>{current?'رصد مبكر قيد الاختبار':'آخر رصد سابق · ليس حيًا'}</strong>

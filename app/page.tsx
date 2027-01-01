@@ -355,23 +355,29 @@ export default function Home(){
     ?{asset:'BTC',ok:true,price:shownBtc,sourceTime:shownBtcAt,source:btcDirectFresh?btcSource:String(aiData?.bitcoin?.candleSource||'unverified')}:null,
     [btcLive,shownBtc,shownBtcAt,chartBtcSource]);
 
-  return <main className="shell modern-workspace compact-sniper">
-    <style>{`.qannas-market-strip{display:block!important}.qannas-market-strip:empty{display:none!important}.qannas-market-strip .qannas-meter-card{width:100%;max-width:none;box-sizing:border-box}.sniper-home-head{gap:8px;flex-wrap:wrap}`}</style>
+  return <main className="shell modern-workspace compact-sniper qannas-terminal">
     <a className="skip-link" href="#market-forecast">انتقل إلى خريطة الحركة</a>
     <header className="sniper-home-head">
       <div className="sniper-home-brand">
         <span className="sniper-home-emblem" aria-hidden="true">◎</span>
         <div><strong>القناص <span>QANNAS</span></strong>
-          <small>الرسم والسيناريو في شاشة واحدة</small></div>
+          <small>MARKET INTELLIGENCE</small></div>
       </div>
       <nav className="sniper-solo-nav" aria-label="التنقل في القناص">
-        <a href="/spot" className="workspace-scalp-link">رادار Spot ↗</a>
-        <a href="/scalp" className="workspace-scalp-link">سكالب الثواني ↗</a>
-        <a href="/cross-research" className="workspace-scalp-link">فرق الحركة · بحث ↗</a>
-        <a href="/news-calendar" className="workspace-scalp-link">تقويم الأخبار 2027 ↗</a>
-        <a href="/system-health" className="workspace-scalp-link">حالة العقول ↗</a>
-        <a href="/brain-evidence" className="workspace-scalp-link">نتائج العقول ↗</a>
+        <a href="/spot" className="workspace-scalp-link">Spot</a>
+        <a href="/scalp" className="workspace-scalp-link">سكالب الثواني</a>
+        <a href="/cross-research" className="workspace-scalp-link">فرق الحركة</a>
+        <a href="/news-calendar" className="workspace-scalp-link">الأخبار</a>
+        <a href="/system-health" className="workspace-scalp-link">حالة العقول</a>
+        <a href="/brain-evidence" className="workspace-scalp-link">مختبر العقول</a>
       </nav>
+      <div className="qannas-terminal-status">
+        <span className="qannas-readonly-badge"><i aria-hidden="true"/> مراقبة فقط</span>
+        <time suppressHydrationWarning dateTime={new Date(now).toISOString()}>
+          <span dir="ltr" suppressHydrationWarning>{new Date(now).toLocaleTimeString('en-GB',{timeZone:'Asia/Dubai',hour:'2-digit',minute:'2-digit',second:'2-digit'})}</span>
+          <small>الإمارات</small>
+        </time>
+      </div>
     </header>
     <section className="content lite-content" aria-label="القناص الذكي">
       {/* Visible one-line news ticker with independently expandable details.

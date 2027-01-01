@@ -26,7 +26,7 @@ function checked(q:Quote|null|undefined,now:number):{quote:CheckedQuote|null;rea
  if(!q||!Number.isFinite(q.at)||!Number.isFinite(q.price)||q.price<=0||typeof q.source!=='string'||!q.source.trim()||
   typeof q.bid!=='number'||typeof q.ask!=='number'||!Number.isFinite(q.bid)||!Number.isFinite(q.ask)||
   q.bid<=0||q.ask<q.bid)return {quote:null,reason:'MISSING'};
- if(q.live===false||q.at>now||now-q.at>AGE)return {quote:null,reason:'STALE'};
+ if(q.live!==true||q.at>now||now-q.at>AGE)return {quote:null,reason:'STALE'};
  return {quote:{at:q.at,bid:q.bid,ask:q.ask,mid:q.bid+(q.ask-q.bid)/2,source:q.source},reason:null};
 }
 const sameSource=(p:Pair,e:Observation)=>p.gold.source===e.goldSource&&p.btc.source===e.btcSource;
@@ -110,13 +110,18 @@ export function observeCrossTick(state:CrossTickShadowState,now:number,gold:Quot
 }
 export function summarizeCrossTick(state:CrossTickShadowState,now:number,marketOpen:boolean){
  const last=state.history.at(-1),observation=state.events.at(-1);
+ // A stored pair's provider clocks age after receipt. Do not use a 5s
+ // receipt-only TTL to keep a quote labeled recent beyond the 2s policy.
+ const freshUntil=last?Math.min(last.gold.at,last.btc.at)+AGE:null;
+ const pairFresh=Boolean(marketOpen&&Number.isFinite(now)&&last&&freshUntil!=null&&
+   now>=last.at&&now<=freshUntil&&now-last.at<=AGE);
  const lastObservation=observation?{
   direction:observation.direction,issuedAt:observation.issuedAt,
   leaderChangeBps:Number(observation.leaderBps.toFixed(4)),
   followerChangeBps:Number(observation.followerBps.toFixed(4)),
   goldSource:observation.goldSource,btcSource:observation.btcSource,goldQuoteAt:observation.goldQuoteAt,btcQuoteAt:observation.btcQuoteAt,
   pendingHorizons:observation.outcomes.filter(o=>o.status==='PENDING'&&now<=observation.issuedAt+o.seconds*1000+AGE).length,
-  current:marketOpen&&last!=null&&now>=last.at&&now-last.at<=5000&&sameSource(last,observation)&&
+  current:pairFresh&&last!=null&&sameSource(last,observation)&&
     observation.outcomes.some(o=>o.status==='PENDING'&&now<=observation.issuedAt+o.seconds*1000+AGE)
  }:null;
  const results=(['BTC_TO_GOLD','GOLD_TO_BTC'] as Direction[]).flatMap(direction=>HORIZONS.map(seconds=>{
@@ -131,9 +136,9 @@ export function summarizeCrossTick(state:CrossTickShadowState,now:number,marketO
    meanQuotedBps:mean(observed.map(o=>o.quotedBps!).filter(Number.isFinite)),qualified:false as const};
  }));
  return {scope:'PROSPECTIVE_REFERENCE_QUOTES_ONLY' as const,tradeAuthorized:false as const,checkedAt:now,lastObservation,persistence:'PROCESS_MEMORY_NOT_DURABLE' as const,
-  status:!marketOpen?'MARKET_CLOSED':!Number.isFinite(now)||!last||now<last.at||now-last.at>5000?'NO_FRESH_SYNCHRONIZED_PAIR':'COLLECTING',
+  status:!marketOpen?'MARKET_CLOSED':!pairFresh?'NO_FRESH_SYNCHRONIZED_PAIR':'COLLECTING',
   coverage:{attempts:state.attempts,acceptedPairs:state.accepted,rejected:{...state.rejected},disruptions:{...state.disruptions},firstAt:state.firstAt,lastPairAt:last?.at??null,
-   goldSource:last?.gold.source??null,btcSource:last?.btc.source??null,dollarSource:null},
+   goldSource:last?.gold.source??null,btcSource:last?.btc.source??null,dollarSource:null,freshUntil:pairFresh?freshUntil:null},
   policy:{maxEvents:300,maxQuoteAgeMs:AGE,maxQuoteSkewMs:SKEW,maxPairGapMs:GAP,lookbackReturns:8,impulseSeconds:5,
    leaderMinZ:2,followerMaxZ:.5,cooldownSeconds:COOLDOWN/1000},results};
 }
