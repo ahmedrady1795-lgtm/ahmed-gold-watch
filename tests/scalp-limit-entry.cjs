@@ -1,5 +1,15 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript');
+// Every test starts with a private paper ledger; stale /tmp and /data
+// from previous executions must not affect the fixture or be modified.
+const paperFiles=new Map();
+const paperPath=f=>typeof f==='string'&&/^\/(?:tmp|data)\/scalp-paper-v1\.json(?:\.tmp)?$/.test(f);
+const fixtureFs={...fs,
+ existsSync:f=>f==='/data'?false:paperPath(f)?paperFiles.has(f):fs.existsSync(f),
+ readFileSync:(f,...args)=>{if(!paperPath(f))return fs.readFileSync(f,...args);if(!paperFiles.has(f))throw new Error('fixture missing');return paperFiles.get(f);},
+ writeFileSync:(f,v,...args)=>{if(!paperPath(f))throw new Error('unexpected write');paperFiles.set(f,String(v));},
+ renameSync:(a,b)=>{if(!paperPath(a)||!paperPath(b)||!paperFiles.has(a))throw new Error('unexpected rename');paperFiles.set(b,paperFiles.get(a));paperFiles.delete(a);}
+};
 const modules={};
 function load(file){
  file=path.resolve(file);if(modules[file])return modules[file];
@@ -8,7 +18,7 @@ function load(file){
   compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,
     esModuleInterop:true}
  }).outputText,{exports:out,require:name=>name.startsWith('.')?
-   load(path.resolve(path.dirname(file),name+'.ts')):require(name),globalThis:{},console});
+   load(path.resolve(path.dirname(file),name+'.ts')):name==='node:fs'?fixtureFs:require(name),globalThis:{},console,process:{env:{}}});
  return out;
 }
 const {planScalpLimit,limitTouch}=load('lib/scalp-limit-entry.ts');

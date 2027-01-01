@@ -367,6 +367,8 @@ export default function Home(){
       <nav className="sniper-solo-nav" aria-label="التنقل في القناص">
         <a href="/spot" className="workspace-scalp-link">رادار Spot ↗</a>
         <a href="/scalp" className="workspace-scalp-link">سكالب الثواني ↗</a>
+        <a href="/cross-research" className="workspace-scalp-link">فرق الحركة · بحث ↗</a>
+        <a href="/news-calendar" className="workspace-scalp-link">تقويم الأخبار 2027 ↗</a>
       </nav>
     </header>
     <section className="content lite-content" aria-label="القناص الذكي">

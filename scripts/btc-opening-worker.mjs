@@ -9,11 +9,12 @@ let tape={coinbase:null,kraken:null},jobs={coinbase:null,kraken:null},attempts={
 async function atomic(){const tmp=path+'.writing-'+process.pid;await fs.writeFile(tmp,JSON.stringify(rows),{mode:0o600});await fs.rename(tmp,path);}
 async function read(url){const r=await fetch(base+url,{cache:'no-store',signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error('HTTP_'+r.status);return r.json();}
 async function init(){
- let packaged=null,remote=null,local=null;
+ let packaged=null,delta=null,remote=null,local=null;
  try{packaged=JSON.parse(await fs.readFile('archive/gold-preparation-lead.json','utf8'));}catch{}
- try{const r=await fetch(checkpoint+'?restore='+Date.now(),{signal:AbortSignal.timeout(6500),cache:'no-store'});if(r.ok){const t=await r.text();if(t.length<6e6)remote=JSON.parse(t);}}catch{}
+ try{delta=JSON.parse(await fs.readFile('archive/preparation-release-delta.json','utf8'));}catch{}
+ try{const r=await fetch(checkpoint+'?restore='+Date.now(),{signal:AbortSignal.timeout(6500),cache:'no-store'});if(r.ok){const t=await r.text();if(t.length<32e6)remote=JSON.parse(t);}}catch{}
  try{local=JSON.parse(await fs.readFile(path,'utf8'));}catch{}
- rows=mergeBtcMarketMemory(Date.now(),packaged?.btcMarketMemory,remote?.btcMarketMemory,local);await atomic();
+ rows=mergeBtcMarketMemory(Date.now(),packaged?.btcMarketMemory,delta?.btcMarketMemory,remote?.btcMarketMemory,local);await atomic();
  console.info('[BTC-M5-OPEN] observer started',rows.length);
 }
 async function observe(){

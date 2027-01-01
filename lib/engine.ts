@@ -1,5 +1,5 @@
 export type Candle={time:number;open:number;high:number;low:number;close:number;tickVolume?:number;realVolume?:number;spread?:number};
-export type Event={id:string;time:number;name:string;importance:number;actual:string;forecast:string;previous:string;source:string;exactTime:boolean};
+export type Event={id:string;time:number;name:string;importance:number;actual:string;forecast:string;previous:string;source:string;exactTime:boolean;scheduleSnapshot?:string};
 export type Rules={before:number;after:number;adx:number;spike:number;minScore:number};
 export const defaults:Rules={before:15,after:15,adx:22,spike:2,minScore:76};
 

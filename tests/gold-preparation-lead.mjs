@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {GOLD_PREPARATION_VERSION,emptyGoldLeadLedger,readGoldPreparation,
- appendGoldLead,settleGoldLead,safeGoldLeadLedger,mergeGoldLeadLedger,goldLeadScore,
+ appendGoldLead,settleGoldLead,safeGoldLeadLedger,mergeGoldLeadLedger,mergeGoldLeadCheckpoints,goldLeadScore,
  goldQuoteMatchesCandles} from '../lib/gold-preparation-lead.ts';
 const MIN=60000,now=Date.parse('2026-10-21T10:40:10Z');
 const source='Biquote · MT5 XAUUSD candles',quoteSource='Biquote · MT5 XAUUSD';
@@ -116,6 +116,11 @@ const forged=structuredClone(hit);forged.events[0].leadMinSeconds=800;
 assert.equal(safeGoldLeadLedger(forged,start+4*MIN).events.length,0);
 const conflicting=structuredClone(hit);conflicting.events[0].status='STOP';
 assert.equal(mergeGoldLeadLedger(hit,conflicting,start+4*MIN).events[0].status,'UNKNOWN');
+assert.equal(mergeGoldLeadCheckpoints(start+4*MIN,hit,empty).events.length,1,'empty local cannot erase packaged outcomes');
+assert.equal(mergeGoldLeadCheckpoints(start+4*MIN,empty,hit,armed).events[0].status,'TARGET','stale local pending cannot erase archive closure');
+assert.equal(mergeGoldLeadCheckpoints(start+4*MIN,hit,conflicting,hit).events[0].status,'UNKNOWN','conflicts stay excluded even when original closure repeats');
+assert.equal(mergeGoldLeadCheckpoints(start+4*MIN,armed,{schema:'wrong',events:[hit.events[0]]}).events[0].status,'ARMED','malformed archive cannot settle a pending observation');
+
 const cooled=appendGoldLead(noBreak,{...plan,id:plan.id+':other',issuedAt:now+7*MIN});
 assert.equal(cooled,noBreak,'no repeat correlated alerts inside 15 minutes');
 const sellArmed=appendGoldLead(empty,sell);
@@ -126,6 +131,19 @@ const score=goldLeadScore({schema:empty.schema,updatedAt:now,events:[hit.events[
 assert.equal(score.evaluated,3);assert.equal(score.targetRate,1/3);assert.equal(score.excluded,1);
 assert.equal(score.resolvedBreakouts,1,'non-break and invalidations never count as broken setups');
 assert.equal(score.targetAfterBreakoutRate,1);
+const group=score.bySetupAndSource[0];
+assert.equal(group.issued,4);assert.equal(group.evaluated,3);assert.equal(group.excluded,1);
+assert.equal(group.targetTouches,1);assert.equal(group.resolvedBreakouts,1);
+assert.equal(group.noBreak,1);assert.equal(group.invalidated,1);assert.equal(group.timingUnproven,1);
+assert.equal(group.modelQualified,false);
+const separate=goldLeadScore({...hit,events:[hit.events[0],
+ {...hit.events[0],source:'Deriv · XAUUSD',status:'STOP'},
+ {...hit.events[0],setup:'LIVE_REJECTION',status:'TIMING_UNPROVEN'}]}).bySetupAndSource;
+assert.equal(separate.length,3,'sources and setup types must not share evidence');
+assert.equal(separate.find(x=>x.source==='Deriv · XAUUSD').targetAfterBreakoutRate,0);
+assert.equal(separate.find(x=>x.setup==='LIVE_REJECTION').targetAfterBreakoutRate,null);
+assert.equal(separate.reduce((n,x)=>n+x.issued,0),3);
+
 const oldUnqualified={...hit.events[0],evidence:['legacy event without a buffer']};
 const oldScore=goldLeadScore({...hit,events:[oldUnqualified]});
 assert.equal(oldScore.leadBufferCohort.alerts,0,

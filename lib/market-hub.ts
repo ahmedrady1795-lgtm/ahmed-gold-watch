@@ -1,3 +1,5 @@
+import {mergeUsCalendarEvents} from './news-calendar-coherence';
+import {appendOfficialUsd2027Schedule} from './news-official-2027';
 import {goldMarketSession} from './gold-market-session';
 import {getRuntimeEnv} from './runtime';
 import type { Candle, Event } from './engine';
@@ -572,31 +574,8 @@ export async function getMarketData(options:{force?:boolean}={}):Promise<MarketD
     // temporarily omit an imminent release (not an Actual data result).
     appendVerifiedBlsReleases(collected,now);
     mergeAdpEvents(collected,await adpTask,now);
-    const merged=new Map<string,Event>();
-    for(const e of collected){
-      const key=e.name.toLowerCase().replace(/\s+/g,' ').trim()+'|'+Math.round(e.time/3600000);
-      const prev=merged.get(key);
-      if(!prev){merged.set(key,e);continue;}
-      // Preserve the official release time/source when available, but never throw away
-      // richer Actual/Forecast/Previous values from the live calendar provider.
-      const eOfficial=/bls\.gov|bea\.gov/i.test(e.source);
-      const pOfficial=/bls\.gov|bea\.gov/i.test(prev.source);
-      const official=eOfficial?e:pOfficial?prev:null;
-      const rich=[prev,e].sort((a,b)=>{
-        const score=(x:Event)=>(x.actual?8:0)+(x.forecast?4:0)+(x.previous?2:0)+(x.exactTime?1:0);
-        return score(b)-score(a);
-      })[0];
-      merged.set(key,{
-        ...rich,
-        time:official?.time??rich.time,
-        exactTime:Boolean(official?.exactTime||rich.exactTime),
-        source:rich.source||official?.source||'',
-        actual:rich.actual||prev.actual||e.actual||'',
-        forecast:rich.forecast||prev.forecast||e.forecast||'',
-        previous:rich.previous||prev.previous||e.previous||''
-      });
-    }
-    result.events=[...merged.values()].filter(e=>e.time>=now-86400000&&e.time<=now+120*86400000).sort((a,b)=>a.time-b.time);
+    appendOfficialUsd2027Schedule(collected,now);
+    result.events=mergeUsCalendarEvents(collected,now).filter(e=>e.time>=now-86400000&&e.time<=now+120*86400000);
     result.newsReady=result.events.some(e=>e.time>=now-86400000);
     if(!result.newsReady)result.errors.push('لم يتم العثور على مواعيد اقتصادية حديثة بعد دمج المصادر.');
   })());
@@ -651,27 +630,9 @@ export async function getNewsCalendarFeed(now=Date.now()):Promise<NewsCalendarFe
     // The ticker calendar remains independent from the heavy market feed.
     appendVerifiedBlsReleases(collected,now);
     mergeAdpEvents(collected,await adpTask,now);
-    const merged=new Map<string,Event>();
-    for(const e of collected){
-      if(!Number.isFinite(e.time)||!String(e.name||'').trim())continue;
-      const mapKey=e.name.toLowerCase().replace(/\s+/g,' ').trim()+'|'+Math.round(e.time/3600000);
-      const prev=merged.get(mapKey);
-      if(!prev){merged.set(mapKey,e);continue;}
-      const official=[prev,e].find(x=>/bls\.gov|bea\.gov/i.test(x.source));
-      const rank=(x:Event)=>(x.actual?8:0)+(x.forecast?4:0)+(x.previous?2:0)+(x.exactTime?1:0);
-      const rich=rank(e)>rank(prev)?e:prev;
-      merged.set(mapKey,{
-        ...rich,time:official?.time??rich.time,
-        exactTime:Boolean(official?.exactTime||rich.exactTime),
-        source:rich.source||official?.source||'',
-        actual:rich.actual||prev.actual||e.actual||'',
-        forecast:rich.forecast||prev.forecast||e.forecast||'',
-        previous:rich.previous||prev.previous||e.previous||''
-      });
-    }
-    const events=[...merged.values()]
-      .filter(e=>e.time>=now-86400000&&e.time<=now+30*86400000)
-      .sort((a,b)=>a.time-b.time);
+    appendOfficialUsd2027Schedule(collected,now);
+    const events=mergeUsCalendarEvents(collected,now)
+      .filter(e=>e.time>=now-86400000&&e.time<=now+30*86400000);
     const feed={checkedAt:Date.now(),events,newsReady:events.length>0,errors};
     if(feed.newsReady)newsCalendarCache={at:Date.now(),value:feed};
     return feed;

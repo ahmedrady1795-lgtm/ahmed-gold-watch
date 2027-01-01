@@ -4,7 +4,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-RUN node tests/news-verified-bls.cjs && node tests/pre-news-gold-lean.cjs
+RUN node tests/news-verified-bls.cjs && node tests/pre-news-gold-lean.cjs && node tests/news-calendar-coherence.cjs && node tests/news-official-2027.cjs
 RUN node tests/scalp-research-archive.mjs
 RUN node tests/scalp-early-execution.cjs
 RUN node tests/btc-quote-coherence.cjs
@@ -32,6 +32,7 @@ RUN node tests/spot-radar.cjs && node tests/spot-accumulation.cjs && node tests/
 RUN node tests/ai-transport-regression.cjs && node tests/neural-request-budget.cjs && node tests/sniper-health.cjs
 # Source outages, malformed AI flags and stale free-tier readiness are release regressions.
 RUN node tests/gold-extra-venues.cjs && node --experimental-strip-types tests/gold-extra-venue-recovery.mjs && node --experimental-strip-types tests/ai-certification-strict.mjs && node --experimental-strip-types tests/sniper-health-config.mjs
+RUN node --experimental-strip-types tests/cross-asset-lag-research.mjs && node tests/server-tick-integrity.cjs && node --experimental-strip-types tests/preparation-release-delta.mjs
 RUN node --experimental-strip-types tests/mt5-btc-demo-plan.mjs
 RUN node --experimental-strip-types tests/spot-forward-audit.mjs
 # Nonblocking upstream probes distinguish API outages from algorithm bugs.

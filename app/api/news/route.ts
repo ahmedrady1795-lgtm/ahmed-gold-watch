@@ -1,6 +1,7 @@
 import {getNewsCalendarFeed} from '../../../lib/market-hub';
 import {mergeAdpEvents,verifiedAdpToday} from '../../../lib/news-adp-pulse';
 import type {Event} from '../../../lib/engine';
+import {appendOfficialUsd2027Schedule} from '../../../lib/news-official-2027';
 
 export const dynamic='force-dynamic';
 export const runtime='nodejs';
@@ -30,11 +31,12 @@ async function load(){
     .map(e=>({
       id:e.id,name:e.name,time:e.time,importance:e.importance,
       actual:e.actual||'',forecast:e.forecast||'',previous:e.previous||'',
-      source:e.source||'',exactTime:true
+      source:e.source||'',exactTime:true,scheduleSnapshot:e.scheduleSnapshot
     }));
+  const scheduleOnly=market.events.length>0&&market.events.every(e=>Boolean(e.scheduleSnapshot));
   return {ok:true,checkedAt:Date.now(),newsReady:market.newsReady,
-    events,sourceStatus:market.newsReady?'ready':'unavailable',
-    warning:market.newsReady?'':'مصادر التقويم الاقتصادي غير متاحة حالياً'};
+    events,sourceStatus:scheduleOnly?'schedule_only':market.newsReady?'ready':'unavailable',
+    warning:scheduleOnly?'مواعيد رسمية محفوظة؛ نتائج الإصدار الفعلية غير متصلة.':market.newsReady?'':'مصادر التقويم الاقتصادي غير متاحة حالياً'};
 }
 export async function GET(){
   const now=Date.now();
@@ -50,18 +52,25 @@ export async function GET(){
       timer=setTimeout(()=>{
         const events:Event[]=(cached?.body.events||[]).filter((e:Event)=>e.time>=Date.now()-AGE_MS&&e.time<=Date.now()+WINDOW_MS).map((e:Event)=>({...e}));
         mergeAdpEvents(events,verifiedAdpToday(Date.now()),Date.now());
-        resolve({ok:true,checkedAt:Date.now(),events:events.sort((a,b)=>a.time-b.time),newsReady:events.length>0,sourceStatus:'stale',warning:'مصدر التقويم متأخر؛ عرض البيانات المؤكدة وآخر تقويم محفوظ'});
+        appendOfficialUsd2027Schedule(events,Date.now());
+        const ready=events.length>0,visible=events.filter(e=>e.time>=Date.now()-AGE_MS&&e.time<=Date.now()+WINDOW_MS).sort((a,b)=>a.time-b.time);
+        resolve({ok:true,checkedAt:Date.now(),events:visible,newsReady:ready,sourceStatus:'stale',warning:'مصدر التقويم متأخر؛ عرض المواعيد الرسمية وآخر تقويم محفوظ، لا نتائج فعلية جديدة'});
       },5500);
     });
     let body:any;
     try{body=await Promise.race([pending,fallback]);}finally{if(timer)clearTimeout(timer);}
-    if(body.sourceStatus==='ready')cached={at:Date.now(),body};
+    if(body.sourceStatus==='ready'||body.sourceStatus==='schedule_only')cached={at:Date.now(),body};
     return Response.json(body,{headers:{'Cache-Control':'no-store'}});
   }catch{
     if(cached&&Date.now()-cached.at<30*60*1000){
       return Response.json({...cached.body,sourceStatus:'stale',warning:'المصدر لا يستجيب؛ عرض آخر تقويم محفوظ'},
         {headers:{'Cache-Control':'no-store'}});
     }
+    const schedule:Event[]=[];appendOfficialUsd2027Schedule(schedule,now);
+    if(schedule.length)return Response.json({ok:true,checkedAt:now,newsReady:true,
+      events:schedule.filter(e=>e.time>=now-AGE_MS&&e.time<=now+WINDOW_MS),sourceStatus:'schedule_only',
+      warning:'المصادر لا تستجيب؛ عرض المواعيد الرسمية المحفوظة فقط، دون Actual أو Forecast.'},
+      {headers:{'Cache-Control':'no-store'}});
     return Response.json({ok:false,newsReady:false,events:[],
       message:'تعذر تحديث التقويم الاقتصادي من المصادر الفعلية'},
       {status:503,headers:{'Cache-Control':'no-store'}});

@@ -2,14 +2,14 @@
  * trading authorization. Historical chronological validation is NOT live proof.
  * Candle-only features do not claim to measure executed order flow. */
 type Bar={time:number;open:number;high:number;low:number;close:number};
-type Example={i:number;x:number[];y:number;end:number};
+type Example={i:number;x:number[];y:number;end:number;prior:number|null};
 type Side='BUY'|'SELL'|'WAIT';
 export type LocalHorizon={side:Side;validationHits:number;validationCount:number;
- baselineHits:number;selectedCount:number;status:'INSUFFICIENT'|'SHADOW'|'HISTORICAL_EDGE';
+ baselineHits:number;selectedCount:number;selectedHits:number;pairedBaselineHits:number;selectedWilsonLower:number|null;status:'INSUFFICIENT'|'SHADOW'|'HISTORICAL_EDGE';
  rawScore:number|null};
 export type LocalCandleMl={asOf:number|null;m1:LocalHorizon;m5:LocalHorizon;neuralM1:LocalHorizon;neuralM5:LocalHorizon;tradeAuthorized:false};
 const empty=():LocalHorizon=>({side:'WAIT',validationHits:0,validationCount:0,
- baselineHits:0,selectedCount:0,status:'INSUFFICIENT',rawScore:null});
+ baselineHits:0,selectedCount:0,selectedHits:0,pairedBaselineHits:0,selectedWilsonLower:null,status:'INSUFFICIENT',rawScore:null});
 const cap=(v:number)=>Math.max(-5,Math.min(5,v));
 function features(b:Bar[],i:number){
  if(i<12)return null;
@@ -71,16 +71,20 @@ function evaluate(b:Bar[],h:number,neural=false,gold=false):LocalHorizon{
    // An M5 body starts at the first future minute and ends at the fifth.
    const anchor=gold?b[i+1+gap].open:b[i].close;
    if(b[i+span].close===anchor)continue;
-   ex.push({i,x,y:b[i+span].close>anchor?1:0,end:i+span});
+   const baselineAnchor=gold?b[i].open:b[i-1].close;
+   const prior=b[i].close===baselineAnchor?null:Number(b[i].close>baselineAnchor);
+   ex.push({i,x,y:b[i+span].close>anchor?1:0,end:i+span,prior});
  }
  if(ex.length<180)return empty();
- const recent=ex.slice(gold&&h===5?-120:-60);
+ const recent=ex.slice(h===5?(gold?-120:-210):-60);
  // Overlapping five-minute labels are not independent test observations.
  // Keep the untouched final window and sample disjoint outcome intervals.
  const validation:Example[]=[];
  for(const e of recent){
    if(gold&&h===5&&b[e.i+1+gap].time%300000!==0)continue;
-   if(!gold||h===5||!validation.length||e.i>=validation.at(-1)!.end)validation.push(e);
+   // GOLD M5's aligned candle bodies are disjoint despite the preceding
+   // one-minute issuance gap. BTC close-to-close M5 targets must be spaced.
+   if(gold&&h===5||!validation.length||e.i>=validation.at(-1)!.end)validation.push(e);
  }
  if(validation.length<(gold&&h===5?20:40))return empty();
  const train=ex.filter(e=>e.end<recent[0].i);
@@ -94,20 +98,23 @@ function evaluate(b:Bar[],h:number,neural=false,gold=false):LocalHorizon{
  }
  const majority=train.reduce((s,v)=>s+v.y,0)>=train.length/2?1:0;
  const infer=neural?fitNeural(train,current.length):(x:number[])=>predict(w,x);
- const all=validation.map(e=>({y:e.y,p:infer(e.x)}));
+ const all=validation.map(e=>({y:e.y,p:infer(e.x),prior:e.prior??majority}));
  const selected=all.filter(e=>e.p>=.58||e.p<=.42);
  const hits=all.filter(e=>Number(e.p>=.5)===e.y).length;
- const base=all.filter(e=>e.y===majority).length;
+ const base=Math.max(all.filter(e=>e.y===majority).length,all.filter(e=>e.y===e.prior).length);
  const selectedHits=selected.filter(e=>Number(e.p>=.5)===e.y).length;
- const pairedBaseline=selected.filter(e=>e.y===majority).length;
+ const pairedBaseline=Math.max(selected.filter(e=>e.y===majority).length,
+  selected.filter(e=>e.y===e.prior).length);
  const n=selected.length,p=n?selectedHits/n:0,z=1.96;
  const lower=n?(p+z*z/(2*n)-z*Math.sqrt((p*(1-p)+z*z/(4*n))/n))/(1+z*z/n):0;
  const edge=hits>=Math.ceil(all.length*.60)&&hits>=base+4&&selected.length>=20&&
-   selectedHits>=Math.ceil(selected.length*.65)&&(!gold||(lower>.5&&selectedHits>pairedBaseline))&&
+   selectedHits>=Math.ceil(selected.length*.65)&&
+   lower>Math.max(.5,pairedBaseline/Math.max(1,n))&&selectedHits>pairedBaseline&&
    selected.some(e=>e.p>=.58)&&selected.some(e=>e.p<=.42);
  const rawScore=infer(current);
  return {side:edge&&rawScore>=.58?'BUY':edge&&rawScore<=.42?'SELL':'WAIT',
    validationHits:hits,validationCount:all.length,baselineHits:base,selectedCount:selected.length,
+   selectedHits,pairedBaselineHits:pairedBaseline,selectedWilsonLower:n?lower:null,
    status:edge?'HISTORICAL_EDGE':'SHADOW',rawScore};
 }
 const cache=new Map<string,LocalCandleMl>();

@@ -189,6 +189,18 @@ export default function GoldRadarBadge({now,marketFresh,watch,onPreparationView,
        الجديد يكوّن عينة منفصلة، ولا يُنسب إليه نجاح الإنذارات القديمة.</small>
      <small>أي لمس في دقيقة إصدار الإنذار أو ترتيب ملتبس يُعرض كغير محسوم.
        جميع النتائج لمسات سعرية قبل تكاليف تنفيذ Exness.</small>
+     {(lead?.bySetupAndSource?.length??0)>0&&<>
+       <strong>تشخيص النماذج حسب مصدر الشموع</strong>
+       {lead!.bySetupAndSource.map(g=><span key={g.source+'|'+g.setup} style={{overflowWrap:'anywhere'}}>
+         <b>{g.setup==='PRESSURE_COIL'?'ضغط قبل الكسر':g.setup==='SWEEP_RECLAIM'?'سحب واسترداد':'رفض لحظي'}</b>
+         {' '}· {g.source}<br/>
+         {g.issued} إنذار · {g.evaluated} محسوم ({g.evaluatedDays} أيام UTC) · {g.pending} معلق · {g.excluded} مستبعد<br/>
+         بعد الكسر: {g.targetTouches}/{g.resolvedBreakouts} هدف
+         {g.targetAfterBreakoutRate!=null?' ('+Math.round(g.targetAfterBreakoutRate*100)+'%)':''}
+         {' '}· {g.stopped} إبطال بعد الكسر · {g.timedOut} انتهاء مهلة · {g.noBreak} بلا كسر · {g.invalidated} إبطال قبل الكسر
+       </span>)}
+       <small>تشخيص وصفي حسب المصدر، ليس ترتيبًا للربحية أو اختبارًا مستقلاً. لا يغيّر قواعد الدخول.</small>
+     </>}
      <small>التحضير من السعر الفوري؛ لا يكشف أوامر صناع السوق. لم تثبت دقته خارج العينة بعد.</small>
      <span>{preparationStatus} · {gcHeading}</span>
      <strong>عقود الذهب GC · {gcState}</strong>

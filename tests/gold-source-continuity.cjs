@@ -52,6 +52,8 @@ const hub=load('lib/market-hub.ts',id=>{
  if(id==='./runtime')return {getRuntimeEnv:()=>({})};
  if(id==='./gold-market-session')return session;
  // Quote fail-over test never invokes calendar or M15 reconstruction.
+ if(id==='./news-calendar-coherence')return load('lib/news-calendar-coherence.ts');
+ if(id==='./news-official-2027')return load('lib/news-official-2027.ts');
  if(id==='./news-verified-bls')return {appendVerifiedBlsReleases:x=>x};
  if(id==='./news-adp-pulse')return load('lib/news-adp-pulse.ts',undefined,{URL,Intl});
  if(id==='./gold-m15-reconstruction')return {repairGoldM15FromM5:()=>[]};

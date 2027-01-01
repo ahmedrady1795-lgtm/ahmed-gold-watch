@@ -43,3 +43,15 @@ assert.ok(adpGold.reasons.some(x=>x.includes('ADP')));
 assert.equal(exports_.adpWeeklyTrend(adp.name,'21K','23.8K','20K'),null);
 
 assert.equal(assess('GOLD',[adp,event('CPI',now+30*60000,'','2%','2%')],now).event.name,adp.name);
+
+const wrongUnits=assess('GOLD',[event('CPI',now-60000,'0.2%','200K','0.3%')],now);
+assert.equal(wrongUnits.side,'WAIT');assert.equal(wrongUnits.weight,0);
+const approximate=assess('GOLD',[{...released,exactTime:false}],now);
+assert.equal(approximate.side,'WAIT');assert.equal(approximate.directional,false);
+assert.equal(assess('GOLD',[{...released,source:''}],now).weight,0);
+const futureActual=assess('GOLD',[{...upcoming,actual:'3.6%'}],now);
+assert.equal(futureActual.event.actual,'','future Actual must never be exposed by news intelligence');
+assert.equal(futureActual.weight,0);
+assert.equal(assess('GOLD',[event('Payrolls',now-60000,'0.15M','100K','80K')],now).side,'SELL','different count-scale suffixes remain compatible');
+assert.equal(exports_.adpWeeklyTrend(adp.name,'21K','2.3%',''),null);
+console.log('PASS: exact release time, source, same unit, no future Actual and count-scale conversion');

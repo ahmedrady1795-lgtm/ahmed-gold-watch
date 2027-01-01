@@ -33,3 +33,21 @@ for(const h of ['neuralM1','neuralM5']){
  assert.equal(run('GOLD:source',rows,now+180000,true)[h].status,'INSUFFICIENT');
 }
 console.log('PASS local nonlinear neural model, historical validation and no stale inference');
+
+const btcRows=Array.from({length:420},(_,i)=>{
+ const close=100+Math.sin(i*.31)*.4+i*.005;
+ return {time:now-(420-i)*60000,open:close-.01,close,high:close+.04,low:close-.04};
+});
+const btc=run('BTC:source',btcRows,now,true);
+assert.ok(btc.m5.validationCount>=40&&btc.m5.validationCount<=42,'BTC M5 holdout windows are disjoint rather than 60 overlapping outcomes');
+assert.equal(btc.m5.validationCount,btc.neuralM5.validationCount);
+for(const model of [result,btc]){
+ for(const h of ['m1','m5','neuralM1','neuralM5']){
+  const v=model[h];assert.ok(v.baselineHits<=v.validationCount);
+  assert.ok(v.selectedHits<=v.selectedCount&&v.pairedBaselineHits<=v.selectedCount);
+  if(v.status==='HISTORICAL_EDGE'){
+   assert.ok(v.selectedHits>v.pairedBaselineHits&&v.selectedWilsonLower>Math.max(.5,v.pairedBaselineHits/v.selectedCount));
+  }
+ }
+}
+console.log('PASS BTC M5 disjoint target windows, paired simple baselines and confidence gate for all local models');

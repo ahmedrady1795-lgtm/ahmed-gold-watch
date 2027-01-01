@@ -8,7 +8,7 @@ import {attachLateEntry} from '../lib/gold-entry-timing.ts';
 import {sidecarWorkAllowed,goldObserverWorkWindow} from '../lib/render-free-viewer-lease.ts';
 import {goldMarketSession} from '../lib/gold-market-session.ts';
 import {trustedSpotGoldSource} from '../lib/gold-liquidity-radar.ts';
-import {emptyGoldLeadLedger,safeGoldLeadLedger,mergeGoldLeadLedger,
+import {emptyGoldLeadLedger,mergeGoldLeadCheckpoints,
  readGoldPreparation,appendGoldLead,settleGoldLead,goldLeadScore}
  from '../lib/gold-preparation-lead.ts';
 
@@ -81,27 +81,38 @@ async function auditWithheld(now,source,bars,candidate){
 async function init(){
  // Restore the packaged checkpoint even when GitHub is unavailable, then
  // merge newer evidence without reissuing any restored forecast.
- let packaged=null,remote=null;
+ let packaged=null,delta=null,remote=null;
  try{packaged=JSON.parse(await fs.readFile('archive/gold-preparation-lead.json','utf8'));}catch{}
+ try{delta=JSON.parse(await fs.readFile('archive/preparation-release-delta.json','utf8'));}catch{}
  try{
    const r=await fetch(checkpoint+'?restore='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(6500)});
    if(r.ok){const text=await r.text();if(text.length<32e6)remote=JSON.parse(text);}
  }catch{}
- openingAudit=mergeOpeningAudit(Date.now(),packaged?.openingAudit,remote?.openingAudit,openingAudit);
+ openingAudit=mergeOpeningAudit(Date.now(),packaged?.openingAudit,delta?.openingAudit,remote?.openingAudit,openingAudit);
  await atomic(openingAuditPath,openingAudit);
- withheldAudit=mergeOpeningAudit(Date.now(),packaged?.withheldAudit,remote?.withheldAudit,withheldAudit);
+ withheldAudit=mergeOpeningAudit(Date.now(),packaged?.withheldAudit,delta?.withheldAudit,remote?.withheldAudit,withheldAudit);
  await atomic(withheldPath,withheldAudit);
- memory=mergeMarketMemory(Date.now(),packaged?.marketMemory,remote?.marketMemory,memory);
+ memory=mergeMarketMemory(Date.now(),packaged?.marketMemory,delta?.marketMemory,remote?.marketMemory,memory);
  await atomic(memoryPath,memory);
+ // A restart can leave an empty/stale local file. Merge both archives and
+ // every valid local copy rather than returning early on the first file.
+ const copies=[packaged,delta,remote];let localPathFound=false;
  for(const file of paths)try{
-  ledger=safeGoldLeadLedger(JSON.parse(await fs.readFile(file,'utf8')),Date.now());
-  path=file;return;
+  const text=await fs.readFile(file,'utf8');
+  if(text.length>6e6)continue;
+  const copy=JSON.parse(text);
+  if(copy?.schema!=='gold-preparation-lead-v1'||!Array.isArray(copy.events))continue;
+  copies.push(copy);
+  if(!localPathFound){path=file;localPathFound=true;}
  }catch{}
- if(packaged)ledger=mergeGoldLeadLedger(ledger,packaged,Date.now());
- if(remote)ledger=mergeGoldLeadLedger(ledger,remote,Date.now());
- try{await fs.writeFile('/data/.gold-lead-probe','1');
+ ledger=mergeGoldLeadCheckpoints(Date.now(),ledger,...copies);
+ if(!localPathFound)try{await fs.writeFile('/data/.gold-lead-probe','1');
   await fs.unlink('/data/.gold-lead-probe');path=paths[0];}catch{}
- await atomic(path,ledger);
+ try{await atomic(path,ledger);}
+ catch(error){
+  if(path===paths[1])throw error;
+  path=paths[1];await atomic(path,ledger);
+ }
 }
 async function json(url){
  const r=await fetch(base+url,{cache:'no-store',signal:AbortSignal.timeout(12000)});

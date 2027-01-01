@@ -48,8 +48,11 @@ export function observedNewsGoldReaction(input:{eventTime:number;now:number;cand
   for(const b of input.candles){
     if(b&&[b.time,b.open,b.high,b.low,b.close].every(Number.isFinite)&&
       b.time>=eventTime&&b.time+60000<=end&&b.time%60000===0&&
-      b.low>0&&b.high>=Math.max(b.open,b.close)&&b.low<=Math.min(b.open,b.close))
+      b.low>0&&b.high>=Math.max(b.open,b.close)&&b.low<=Math.min(b.open,b.close)){
+      const previous=bars.get(b.time);
+      if(previous&&[previous.open!==b.open,previous.high!==b.high,previous.low!==b.low,previous.close!==b.close].some(Boolean))return waiting;
       bars.set(b.time,b);
+    }
   }
   const first=bars.get(eventTime),last=bars.get(end-60000);
   if(!first||!last||bars.size!==count)return waiting;

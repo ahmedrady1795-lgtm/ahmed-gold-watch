@@ -1,0 +1,28 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),ts=require('typescript'),vm=require('node:vm');
+const e={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/news-official-2027.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,{exports:e});
+const records=e.officialUsd2027Schedule();
+assert.equal(records.length,55);
+for(const kind of ['NFP','CPI','PPI','PCE'])assert.equal(records.filter(x=>x.kind===kind).length,12);
+const fomc=records.filter(x=>x.kind==='FOMC');assert.equal(fomc.length,7);
+assert.deepEqual(Array.from(fomc.map(x=>x.date)),['2027-01-27','2027-03-17','2027-04-28','2027-06-09','2027-07-28','2027-09-15','2027-11-17']);
+assert.equal(e.USD_2027_STRATEGY_MEETING.rateDecision,false);
+const at=(kind,date)=>new Date(records.find(x=>x.kind===kind&&x.date===date).time).toISOString();
+assert.equal(at('NFP','2027-01-08'),'2027-01-08T13:30:00.000Z');
+assert.equal(at('CPI','2027-03-10'),'2027-03-10T13:30:00.000Z');
+assert.equal(at('FOMC','2027-03-17'),'2027-03-17T18:00:00.000Z');
+assert.equal(at('NFP','2027-11-05'),'2027-11-05T12:30:00.000Z');
+assert.equal(at('CPI','2027-11-10'),'2027-11-10T13:30:00.000Z');
+assert.equal(at('FOMC','2027-11-17'),'2027-11-17T19:00:00.000Z');
+const now=Date.parse('2027-01-01T00:00:00Z'),empty=[];
+assert.equal(e.appendOfficialUsd2027Schedule(empty,now),5);
+assert.ok(empty.every(x=>x.actual===''&&x.forecast===''&&x.previous===''&&x.exactTime===true&&x.scheduleSnapshot==='2027-01-01'));
+assert.equal(e.appendOfficialUsd2027Schedule(empty,now),0,'no repeated fallback');
+const live=[{...empty[0],time:empty[0].time+86400000,id:'fresh-live',name:'Non-Farm Employment Change',actual:'',source:'https://calendar.example'}];
+e.appendOfficialUsd2027Schedule(live,now);
+assert.equal(live.filter(x=>/NFP|Non-Farm/.test(x.name)).length,1,'a fresh reschedule supersedes static snapshot');
+const old=[];assert.equal(e.appendOfficialUsd2027Schedule(old,Date.parse('2028-02-01T00:00:00Z')),0,'no inferred recurrence after 2027');
+assert.equal((fs.readFileSync('lib/market-hub.ts','utf8').match(/appendOfficialUsd2027Schedule\(collected,now\)/g)||[]).length,2);
+console.log('PASS: 55 finite official events, EST/EDT, no October decision or December inference, live-source precedence, no actual forecast');
+
+assert.match(fs.readFileSync('app/api/news/route.ts','utf8'),/sourceStatus:'schedule_only'/);
+assert.match(fs.readFileSync('app/news-calendar/page.tsx','utf8'),/Asia\/Dubai/);

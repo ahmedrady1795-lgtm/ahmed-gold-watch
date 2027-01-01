@@ -57,6 +57,8 @@ const first=bar(t,3500,3502),second=bar(t+60000,3502,3505);
 assert.equal(reaction({...base,candles:[first,second]}).side,'UP');
 assert.equal(reaction({...base,candles:[first,bar(t+60000,3502,3495)]}).side,'DOWN');
 assert.equal(reaction({...base,candles:[first]}).side,'WAIT','missing release candle');
+assert.equal(reaction({...base,candles:[first,first,second]}).side,'UP','identical duplicate candle is harmless');
+assert.equal(reaction({...base,candles:[first,second,bar(t+60000,3502,3495)]}).side,'WAIT','conflicting duplicate release candle cannot choose a direction');
 assert.equal(reaction({...base,now:t+50000,candles:[first,second]}).side,'WAIT','no unfinished or future bars');
 assert.equal(reaction({...base,now:t+60000,candles:[first,bar(t+60000,3502,3495)]}).side,'UP','future candle cannot change observed response');
 assert.equal(reaction({...base,source:'COMEX proxy',candles:[first,second]}).side,'WAIT');

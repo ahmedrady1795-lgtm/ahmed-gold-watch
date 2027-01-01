@@ -36,7 +36,7 @@ function NewsEventCard({event,now}:any){
       <strong><Clock3 size={14}/> {timeLeft(Number(event.time),now)}</strong>
     </div>
     <b>{event.name}</b>
-    <small>{dateLabel(Number(event.time))} · الإمارات</small>
+    <small>{dateLabel(Number(event.time))} · الإمارات {event.scheduleSnapshot?'· موعد رسمي محفوظ، قابل للتغيير':''}</small>
     <p>توقع السوق: <strong>{event.forecast||'غير متوفر'}</strong> · السابق: {event.previous||'غير متوفر'}</p>
     <p>{expectedMacroBackdrop(event).label} · {conditionalImpact(event)}</p>
     {/^https:\/\//.test(String(event.source||''))&&<a href={event.source} target="_blank" rel="noopener noreferrer">مصدر الخبر ↗</a>}
@@ -57,7 +57,7 @@ export default function NewsCommandCenter({events=[],now=Date.now(),featuredEven
         const value=await response.json();
         if(!response.ok||!value?.ok||!value.newsReady||!Array.isArray(value.events))
           throw new Error('news feed unavailable');
-        if(!closed){setFeed(value);setError(value.sourceStatus!=='ready');}
+        if(!closed){setFeed(value);setError(!['ready','schedule_only'].includes(value.sourceStatus));}
       }catch{if(!closed)setError(true);}
       finally{inFlight=false;}
     };
@@ -159,6 +159,9 @@ export default function NewsCommandCenter({events=[],now=Date.now(),featuredEven
          {e.name}: الفعلي {e.actual||'قيد التحديث'} · المتوقع {e.forecast||'—'}
        </span>)}</div>
      </details>}
+    {typeof highlighted?.scheduleSnapshot==='string'&&<p className="news-ticker-caveat">موعد رسمي محفوظ بتاريخ {highlighted.scheduleSnapshot}؛ قابل للمراجعة. لا توجد نتيجة فعلية متصلة لهذا الموعد.</p>}
+    {feed?.sourceStatus==='schedule_only'&&<p className="news-ticker-caveat">{feed.warning}</p>}
+    <a href="/news-calendar" className="workspace-scalp-link">تقويم 2027 الرسمي ↗</a>
     <p className="news-ticker-caveat">{outlook.disclaimer}</p>
     </div>
   </details>;

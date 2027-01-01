@@ -2219,15 +2219,15 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
        <span>{'M15 '+(entryTrend==='BUY'?'↑':entryTrend==='SELL'?'↓':'—')}</span>
      </div>
        {goldMeter&&<small title={combinedGold.detail}>{liquidityReadout.label} · {crossLabel??goldPerpReadout?.label??goldProxyReadout?.label} · {combinedGold.sources.join(' / ')}{crossDetail?' · '+crossDetail:''}</small>}
-       <small title="نموذج محلي من الشموع المغلقة؛ اختبار تاريخي منفصل زمنيًا وليس دقة تداول حي، ولا يصرح بالدخول">
+       <small title="نموذج محلي من الشموع المغلقة؛ مقارنة زمنية مع أقوى مرجع بسيط على الحالات نفسها، لا دقة تداول حي ولا إذن دخول">
          {'ML محلي تجريبي · '+(['m1','m5'] as const).map(h=>{
            const v=localMl[h];
-           return h.toUpperCase()+' '+(v.side==='WAIT'?'—':v.side)+' '+(v.validationCount?v.validationHits+'/'+v.validationCount:'عينة غير كافية');
+           return h.toUpperCase()+' '+(v.side==='WAIT'?'—':v.side)+' '+(v.validationCount?v.validationHits+'/'+v.validationCount+' مقابل '+v.baselineHits:'عينة غير كافية');
          }).join(' · ')}
        </small>
        <small title="شبكة عصبية محلية من الشموع؛ نتائج تاريخية تجريبية فقط">
          {'Neural محلي · '+(['neuralM1','neuralM5'] as const).map((h,i)=>{
-           const v=localMl[h];return (i?'M5 ':'M1 ')+(v.side==='WAIT'?'—':v.side)+' '+(v.validationCount?v.validationHits+'/'+v.validationCount:'—');
+           const v=localMl[h];return (i?'M5 ':'M1 ')+(v.side==='WAIT'?'—':v.side)+' '+(v.validationCount?v.validationHits+'/'+v.validationCount+' مقابل '+v.baselineHits:'—');
          }).join(' · ')}
        </small>
        {[commandTrigger,commandInvalidation,commandTarget,liquidityMagnets.above?.price,liquidityMagnets.below?.price].some(v=>typeof v==='number'&&Number.isFinite(v)&&v>0)&&

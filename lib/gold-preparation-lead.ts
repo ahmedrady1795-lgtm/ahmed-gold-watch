@@ -298,6 +298,11 @@ export function mergeGoldLeadLedger(a:GoldLeadLedger,b:unknown,now:number):GoldL
  return {schema:'gold-preparation-lead-v1',updatedAt:now,
   events:[...merged.values()].sort((a,b)=>a.issuedAt-b.issuedAt).slice(-2500)};
 }
+/** Restore all copies, not just the first existing file. An empty local
+ * checkpoint must never suppress the packaged forward evidence. */
+export function mergeGoldLeadCheckpoints(now:number,...copies:unknown[]):GoldLeadLedger{
+ return copies.reduce<GoldLeadLedger>((merged,copy)=>mergeGoldLeadLedger(merged,copy,now),emptyGoldLeadLedger());
+}
 export function goldLeadScore(ledger:GoldLeadLedger){
  const events=ledger.events,pending=events.filter(e=>active(e.status)).length;
  const unresolved=new Set<LeadStatus>(['TIMING_UNPROVEN','AMBIGUOUS','UNKNOWN']);
@@ -311,8 +316,32 @@ export function goldLeadScore(ledger:GoldLeadLedger){
  const bufferedTargets=bufferedEvaluated.filter(e=>e.status==='TARGET').length;
  const proven=events.filter(e=>e.breakoutBarAt!=null&&!unresolved.has(e.status));
  const mins=proven.map(e=>e.leadMinSeconds!).sort((a,b)=>a-b);
+ // Attribution is separate for setup and candle feed. A gross price-touch
+ // observation cannot validate execution, and unknown sequencing stays excluded.
+ const groups=new Map<string,GoldLeadEvent[]>();
+ for(const event of events){
+  const key=JSON.stringify([event.source,event.setup]);
+  const group=groups.get(key)??[];
+  group.push(event);groups.set(key,group);
+ }
+ const bySetupAndSource=[...groups.values()].map(rows=>{
+  const count=(state:LeadStatus)=>rows.filter(e=>e.status===state).length;
+  const pending=rows.filter(e=>active(e.status)).length;
+  const excluded=rows.filter(e=>unresolved.has(e.status)).length;
+  const evaluated=rows.length-pending-excluded;
+  const targetTouches=count('TARGET'),stopped=count('STOP'),timedOut=count('TIMEOUT');
+  const resolvedBreakouts=targetTouches+stopped+timedOut;
+  const evaluatedDays=new Set(rows.filter(e=>!unresolved.has(e.status)&&!active(e.status))
+   .map(e=>Math.floor(e.issuedAt/86400000))).size;
+  return {source:rows[0].source,setup:rows[0].setup,issued:rows.length,pending,excluded,evaluated,evaluatedDays,
+   targetTouches,stopped,timedOut,resolvedBreakouts,noBreak:count('NO_BREAK'),invalidated:count('INVALIDATED'),
+   timingUnproven:count('TIMING_UNPROVEN'),ambiguous:count('AMBIGUOUS'),unknown:count('UNKNOWN'),
+   targetAfterBreakoutRate:resolvedBreakouts?targetTouches/resolvedBreakouts:null,
+   basis:'GROSS_PRICE_LEVELS_NOT_EXECUTED_PNL' as const,modelQualified:false as const};
+ }).sort((a,b)=>b.issued-a.issued||a.source.localeCompare(b.source)||a.setup.localeCompare(b.setup));
+
  return {version:GOLD_PREPARATION_VERSION,method:'CLOSED_M1_FORWARD_INTERVAL',
-  events:events.length,pending,evaluated,excluded,targetBeforeStop:successes,
+  events:events.length,pending,evaluated,excluded,targetBeforeStop:successes,bySetupAndSource,
   liveRejections:{issued:liveRejections.length,provenBreakouts:liveRejections.filter(e=>
     e.breakoutBarAt!=null&&!unresolved.has(e.status)).length,
     targetTouches:liveRejections.filter(e=>e.status==='TARGET').length},
