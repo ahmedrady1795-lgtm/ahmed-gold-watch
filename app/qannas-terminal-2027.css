@@ -146,3 +146,21 @@ body:has(.qannas-research-page){background:#080d15}
 .qannas-reference-disclaimer{grid-column:1/-1;font-size:10px;color:#9db0bd;line-height:1.4}
 @media(max-width:840px){.qannas-reference-prices article{grid-template-columns:1fr 1fr;gap:5px 6px}.qannas-reference-meta{grid-column:1/-1}.qannas-reference-prices article>strong{font-size:20px}}
 @media(max-width:390px){.qannas-reference-prices article{padding:6px;grid-template-columns:1fr}.qannas-reference-prices article>strong{font-size:19px}.qannas-reference-identity small{font-size:9px}}
+
+.qannas-terminal .sniper-home-head{background:linear-gradient(110deg,#0d1927,#103139)!important}
+.qannas-terminal .sniper-home-emblem{color:#ffce80!important}
+.qannas-terminal .qannas-reference-prices article{background:linear-gradient(110deg,#0f1926,#162635);border-inline-start:3px solid #eabb71}
+.qannas-terminal .qannas-reference-prices article+article{border-inline-start-color:#5bdec6}
+.qannas-terminal .qannas-quote-card{background:linear-gradient(135deg,#12343c,#101c2a)}
+.qannas-terminal .qannas-quote-card>strong{font-size:29px;color:#f0fffc}
+.qannas-terminal .range-lens{display:grid;gap:10px;padding:13px;border:1px solid #35505b;border-radius:12px;background:linear-gradient(145deg,#172a39,#0b1520);color:#eef6fc;font-size:14px}
+.range-lens header,.lens-scale{display:flex;align-items:center;justify-content:space-between;font-weight:700}
+.lens-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.range-lens button{cursor:pointer;border:1px solid #354959;border-radius:7px;color:#bdcbd9;background:#101a26;padding:6px;font:inherit;font-size:12px;min-height:34px}
+.range-lens button[aria-pressed=true]{background:#19433f;border-color:#478e84;color:#8df6da}
+.range-lens button:hover{border-color:#eef6fc}
+.lens-scale{color:#65e7d0;font-size:13px}
+.lens-scale span+span{color:#ffcc74}
+.lens-track{height:4px;border-radius:8px;background:linear-gradient(90deg,#65e7d0,#526476,#ffcc74);position:relative;margin:0 4px}
+.lens-track i{position:absolute;top:50%;transform:translate(-50%,-50%);background:white;border:2px solid #102032;width:11px;height:11px;border-radius:50%}
+.range-lens small{color:#afc3d6;line-height:1.65;font-size:11px}

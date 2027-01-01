@@ -1,5 +1,6 @@
 'use client';
 
+import {rangeLens} from '../lib/range-lens';
 import {validBtcOpeningCall} from '../lib/btc-opening-memory';
 import {validOpeningCall,openingWindowMs,type GoldOpeningCall} from '../lib/gold-opening-call';
 import {openingQuoteSource} from '../lib/gold-display-observation';
@@ -401,15 +402,19 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
    m.candles.at(-1)!.close:null;
  // The context toggle adds older actual candles without changing their OHLC.
  // Keep analysis on M15, but render genuine source-backed M5 OHLC.
+ const closeBoundary=Math.floor(now/300000)*300000;
  const realM5=useMemo(()=>{
    const raw=Array.isArray(x?.chartHigherFrames?.m5)?x.chartHigherFrames.m5:[];
    const bars=raw.filter((b:any)=>b&&[b.time,b.open,b.high,b.low,b.close].every(Number.isFinite)&&
-     b.time>0&&b.time%300000===0&&b.time+300000<=now&&b.low>0&&
+     b.time>0&&b.time%300000===0&&b.time+300000<=closeBoundary&&b.low>0&&
      b.high>=Math.max(b.open,b.close)&&b.low<=Math.min(b.open,b.close));
    return [...new Map<number,{time:number;open:number;high:number;low:number;close:number}>(
      bars.map((b:any)=>[b.time,b] as const)).values()].sort((a,b)=>a.time-b.time);
- },[x?.chartHigherFrames?.m5,now]);
+ },[x?.chartHigherFrames?.m5,closeBoundary]);
  const trueHistory=realM5.slice(focusView?-48:-144);
+ const [lensPeriod,setLensPeriod]=useState(12);
+ const [lensVisible,setLensVisible]=useState(true);
+ const lens=useMemo(()=>rangeLens(realM5,lensPeriod),[realM5,lensPeriod]);
  const price=m.price;
  // Historical M15 supply/demand is independent of incomplete M1 entry data.
  // If the live quote is unavailable, use only the same-chart CLOSED M15
@@ -1713,6 +1718,12 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
          {showLiquidity&&<SniperMarketStructureOverlay structure={structure}
            left={left} split={split} top={plotTop} bottom={plotBottom}
            py={py} timeX={timeX} visibleFrom={trueHistory[0]?.time}/>}
+         {lensVisible&&lens&&<g pointerEvents="none">
+           {[lens.high,lens.low].map((level,i)=><line key={i}
+             x1={left+Math.max(0,trueHistory.length-lensPeriod-1)*actualStride}
+             x2={split-5} y1={py(level)} y2={py(level)}
+             stroke={i?'#65e7d0':'#ffcc74'} strokeWidth="1.6" strokeDasharray="6 4"/>)}
+         </g>}
          {trueHistory.map((b,i)=>candle(b.open,b.high,b.low,b.close,
            left+(i+.5)*actualStride,realCandleWidth,'real'+b.time))}
          {/* Keep real candles intact; mark missing time explicitly rather than implying continuous prices. */}
@@ -2177,6 +2188,17 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
        <strong dir="ltr">{n(freshObservation&&forming?forming.close:latestClosed?.close)}</strong>
        <small>{latestClosed? 'آخر إغلاق '+h(latestClosed.time+300000)+' الإمارات · ':''}{String(x?.candleSource||'المصدر غير متاح')}</small>
        <div className="qannas-rail-separator">السعر المرجعي اللحظي أعلى الصفحة</div>
+     </section>
+     <section className="range-lens" aria-label="رادار الاختراق">
+       <header>رادار الاختراق <button type="button" aria-pressed={lensVisible} onClick={()=>setLensVisible(v=>!v)}>خطوط الشارت</button></header>
+       <div className="lens-tabs">{[12,24,36].map((p,i)=><button type="button" key={p}
+         aria-pressed={lensPeriod===p} onClick={()=>setLensPeriod(p)}>{['ساعة','ساعتان','٣ ساعات'][i]}</button>)}</div>
+       {lens?<>
+         <strong>{lens.state}</strong>
+         <div className="lens-scale" dir="ltr"><span>{n(lens.low)}</span><span>{n(lens.high)}</span></div>
+         <div className="lens-track" dir="ltr"><i style={{left:lens.position+'%'}}/></div>
+         <small>{freshObservation&&marketOpen&&!providerTransition&&latestClosed&&latestClosed.time+300000===closeBoundary?'آخر إغلاق':'مراجعة تاريخية'} M5 مقابل {lensPeriod} شمعة سابقة · مراقبة فقط</small>
+       </>:<small>نحتاج {lensPeriod+1} شمعة متصلة ومغلقة لقياس النطاق</small>}
      </section>
      <MarketQualityBrain now={now} marketOpen={marketOpen} historical={historicalOnly||providerTransition}
        m1={x?.chartCandles} m5={x?.chartHigherFrames?.m5} m15={x?.chartHigherFrames?.m15}/>
