@@ -8,6 +8,7 @@ RUN node tests/news-verified-bls.cjs && node tests/pre-news-gold-lean.cjs && nod
 RUN node tests/scalp-research-archive.mjs
 RUN node tests/scalp-early-execution.cjs
 RUN node tests/btc-quote-coherence.cjs
+RUN node --experimental-strip-types tests/reference-price.mjs
 RUN node tests/gold-early-execution.cjs
 RUN node tests/btc-opening-memory.mjs && node tests/gold-market-memory.mjs && node tests/gold-stream-m1.mjs && node tests/paxg-flow.cjs && node tests/gold-liquidity-continuity.cjs && node tests/local-candle-ml.cjs
 RUN node tests/sniper-chart-command.cjs && node tests/sniper-gold-local-watch.cjs && node tests/qannas-market-quality.cjs && node tests/qannas-research-navigation.cjs

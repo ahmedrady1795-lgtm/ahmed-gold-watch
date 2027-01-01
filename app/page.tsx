@@ -2,6 +2,9 @@
 
 import {useEffect,useMemo,useRef,useState} from 'react';
 import AICommandCenter from '../components/AICommandCenter';
+import ReferencePriceStrip from '../components/ReferencePriceStrip';
+import {goldMarketSession} from '../lib/gold-market-session';
+import {parseKrakenTradeUpdate,recordBtcReference,selectBtcReference,type BtcReferences,type ReferencePrice} from '../lib/reference-price';
 import NewsCommandCenter from '../components/NewsCommandCenter';
 import {acceptGoldStreamPacket,sourceTimestamp,validSourceTime} from '../lib/client-market-freshness';
 import {reconcileBtcChartProvider,type BtcProviderGate} from '../lib/btc-chart-source-guard';
@@ -23,6 +26,10 @@ export default function Home(){
   const [btc,setBtc]=useState<number|null>(null);
   const [btcSource,setBtcSource]=useState('Coinbase');
   const [btcAt,setBtcAt]=useState(0);
+  const [btcReferences,setBtcReferences]=useState<BtcReferences>({});
+  const btcReferencesRef=useRef<BtcReferences>({});
+  const btcReferenceUiAt=useRef<Record<string,number>>({});
+  const krakenWsAt=useRef(0);
   const [goldTick,setGoldTick]=useState<any>(null);
   const goldTickRef=useRef<any>(null);
   const [aiLastOkAt,setAiLastOkAt]=useState(0);
@@ -37,6 +44,16 @@ export default function Home(){
   const goldUiAt=useRef(0);
   const chartDataRef=useRef<any>(null);
   const btcChartProviderGate=useRef<BtcProviderGate|null>(null);
+  const registerReference=(q:ReferencePrice,receivedAt:number)=>{
+    if(document.visibilityState!=='visible')return;
+    const prev=btcReferencesRef.current,next=recordBtcReference(prev,q,receivedAt);
+    if(next===prev)return;
+    // Cap render updates to four per second per source. Never refresh an old
+    // trade with its receipt clock, and keep price/time as one object.
+    if(receivedAt-(btcReferenceUiAt.current[q.source]||0)<250)return;
+    btcReferenceUiAt.current[q.source]=receivedAt;
+    btcReferencesRef.current=next;setBtcReferences(next);
+  };
 
   const loadAi=async(manual=false)=>{
     if(aiInFlight.current)return;
@@ -167,7 +184,7 @@ export default function Home(){
       inFlight=true;
       try{
       const wanted=/kraken/i.test(String(chartDataRef.current?.bitcoin?.candleSource||''))?'kraken':'coinbase';
-      if(wanted==='coinbase'&&Date.now()-lastWsTick<4000)return;
+      if((wanted==='coinbase'&&Date.now()-lastWsTick<4000)||(wanted==='kraken'&&Date.now()-krakenWsAt.current<4000))return;
       const r=await fetch('/api/btc?source='+wanted+'&ts='+Date.now(),{cache:'no-store',headers:{'Cache-Control':'no-cache'},signal:AbortSignal.timeout(4500)});
       const j=await r.json(),p=Number(j?.price),at=sourceTimestamp(j?.sourceTime)||0;
       // A provider may return a numeric Spot or last-good price WITHOUT
@@ -176,6 +193,7 @@ export default function Home(){
       if(currentProvider!==wanted)return;
       const receivedAt=Date.now();
       const quoteSource=String(j?.source||'BTC provider');
+      if(!closed&&j?.status==='live'&&r.ok&&j?.ok)registerReference({price:p,at,source:quoteSource},receivedAt);
       const observed=j?.status==='live'&&r.ok&&j?.ok&&
         Number.isFinite(p)&&p>0?
         acceptBtcQuote({chartSource:chartDataRef.current?.bitcoin?.candleSource,
@@ -196,6 +214,7 @@ export default function Home(){
         if(x?.type!=='ticker'||x?.product_id!=='BTC-USD')return;
         const p=Number(x.price),at=sourceTimestamp(x.time),bid=Number(x.best_bid),ask=Number(x.best_ask);
         if(!Number.isFinite(p)||p<=0||!validSourceTime(at,Date.now()))return;
+        registerReference({price:p,at,source:'Coinbase WebSocket'},Date.now());
         // Only render LIVE from the same exchange as the M1 candle history.
         if(/kraken/i.test(String(chartDataRef.current?.bitcoin?.candleSource||'')))return;
         lastWsTick=Date.now();
@@ -222,6 +241,41 @@ export default function Home(){
     const restTimer=setInterval(()=>{if(document.visibilityState==='visible')void loadBtc();},5000);
     return()=>{closed=true;clearInterval(restTimer);clearTimeout(reconnect);ws?.close();};
   },[]);
+
+  // Kraken-backed history previously had only the site's REST fallback.
+  // Stream genuine BTC/USD trades directly while that chart venue is active.
+  // Keep Coinbase on its independent reference lane and never mix OHLC venues.
+  const krakenChart=!chartData?.bitcoin?.candleSource||/kraken/i.test(String(chartData.bitcoin.candleSource));
+  useEffect(()=>{
+    if(!krakenChart)return;
+    let stopped=false,socket:WebSocket|null=null,retry:ReturnType<typeof setTimeout>|undefined,wait=1500;
+    const connect=()=>{
+      if(stopped)return;
+      try{
+        socket=new WebSocket('wss://ws.kraken.com/v2');
+        socket.onopen=()=>socket?.send(JSON.stringify({method:'subscribe',params:{channel:'trade',symbol:['BTC/USD'],snapshot:false}}));
+        socket.onmessage=event=>{
+          try{
+            const receivedAt=Date.now(),q=parseKrakenTradeUpdate(JSON.parse(event.data),receivedAt);
+            if(stopped||!q)return;
+            krakenWsAt.current=receivedAt;wait=1500;
+            registerReference(q,receivedAt);
+            const chartSource=chartDataRef.current?.bitcoin?.candleSource;
+            if(!/kraken/i.test(String(chartSource||'')))return;
+            const observed=acceptBtcQuote({chartSource,quoteSource:q.source,at:q.at,now:receivedAt,previous:btcObserved.current});
+            if(observed&&document.visibilityState==='visible'&&receivedAt-btcUiAt.current>=250){
+              btcObserved.current=observed;btcUiAt.current=receivedAt;
+              setBtc(q.price);setBtcAt(observed.at);setBtcSource(q.source);
+            }
+          }catch{}
+        };
+        socket.onerror=()=>socket?.close();
+        socket.onclose=()=>{if(!stopped){retry=setTimeout(connect,wait);wait=Math.min(30000,wait*2);}};
+      }catch{if(!stopped){retry=setTimeout(connect,wait);wait=Math.min(30000,wait*2);}}
+    };
+    connect();
+    return()=>{stopped=true;krakenWsAt.current=0;clearTimeout(retry);socket?.close();};
+  },[krakenChart]);
 
   useEffect(()=>{
     let closed=false,inFlight=false,timer:ReturnType<typeof setTimeout>|undefined,nextDelay=1800;
@@ -355,6 +409,10 @@ export default function Home(){
     ?{asset:'BTC',ok:true,price:shownBtc,sourceTime:shownBtcAt,source:btcDirectFresh?btcSource:String(aiData?.bitcoin?.candleSource||'unverified')}:null,
     [btcLive,shownBtc,shownBtcAt,chartBtcSource]);
 
+  const btcReference=selectBtcReference(btcReferences,btcChartSource,now);
+  const observedGoldAt=sourceTimestamp(goldTick?.sourceTime);
+  const goldReference:ReferencePrice|null=goldTick?.ok&&typeof goldTick.price==='number'&&Number.isFinite(goldTick.price)&&goldTick.price>0&&observedGoldAt!=null&&observedGoldAt<=now+2000?
+    {price:goldTick.price,at:observedGoldAt,source:String(goldTick.source||'Gold reference')}:null;
   return <main className="shell modern-workspace compact-sniper qannas-terminal">
     <a className="skip-link" href="#market-forecast">انتقل إلى خريطة الحركة</a>
     <header className="sniper-home-head">
@@ -379,6 +437,7 @@ export default function Home(){
         </time>
       </div>
     </header>
+    <ReferencePriceStrip btc={btcReference} gold={goldReference} now={now} goldOpen={goldMarketSession(now).open} goldVerified={goldLive}/>
     <section className="content lite-content" aria-label="القناص الذكي">
       {/* Visible one-line news ticker with independently expandable details.
           A major scheduled US release must not hide behind nested drawers. */}

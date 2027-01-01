@@ -39,6 +39,7 @@ jobs:
       - run: node tests/scalp-research-archive.mjs
       - run: node tests/scalp-early-execution.cjs
       - run: node tests/btc-quote-coherence.cjs
+      - run: node --experimental-strip-types tests/reference-price.mjs
       - run: node tests/btc-feed-time-integrity.cjs
       - run: node tests/gold-early-execution.cjs
       - run: node tests/sniper-m5-visible-prebreak.cjs

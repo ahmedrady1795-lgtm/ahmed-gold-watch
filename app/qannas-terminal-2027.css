@@ -136,3 +136,13 @@ body:has(.qannas-research-page){background:#080d15}
  .qannas-research-nav nav{width:100%;flex:1 0 100%;order:3;justify-content:flex-start}
  .qannas-research-nav nav>a{font-size:11px;padding:6px 8px}
 }
+/* Independently timestamped public prices, visible even while charts warm. */
+.qannas-reference-prices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 9px;margin:0 0 8px;min-width:0}
+.qannas-reference-prices article{display:grid;grid-template-columns:minmax(84px,auto) minmax(0,1fr) minmax(120px,1.2fr);align-items:center;gap:5px 10px;background:#101924;border:1px solid #2a3b49;border-radius:9px;padding:8px 12px;min-width:0}
+.qannas-reference-identity{display:grid;gap:3px}.qannas-reference-identity>b{font-size:13px;letter-spacing:.25px}.qannas-reference-identity small,.qannas-reference-meta small{font-size:10px;color:#a0b3c1;overflow-wrap:anywhere}
+.qannas-reference-prices article>strong{color:#e2edf4;font-size:clamp(19px,2vw,28px);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap;line-height:1.15}
+.qannas-reference-meta{display:grid;gap:2px;min-width:0}.qannas-reference-status{font-size:11px;color:#e6c58c;font-weight:800}
+.qannas-reference-prices [data-reference-state="LIVE"]{border-color:#346456}.qannas-reference-prices [data-reference-state="LIVE"] .qannas-reference-status{color:#85e0bd}
+.qannas-reference-disclaimer{grid-column:1/-1;font-size:10px;color:#9db0bd;line-height:1.4}
+@media(max-width:840px){.qannas-reference-prices article{grid-template-columns:1fr 1fr;gap:5px 6px}.qannas-reference-meta{grid-column:1/-1}.qannas-reference-prices article>strong{font-size:20px}}
+@media(max-width:390px){.qannas-reference-prices article{padding:6px;grid-template-columns:1fr}.qannas-reference-prices article>strong{font-size:19px}.qannas-reference-identity small{font-size:9px}}

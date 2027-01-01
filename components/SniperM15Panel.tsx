@@ -2173,10 +2173,10 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
            {!marketOpen?'السوق مغلق':freshObservation?'مصدر حديث':'مراجعة / غير حديث'}
          </span>
        </div>
-       <small>آخر إغلاق M5 مرصود</small>
-       <strong dir="ltr">{n(latestClosed?.close)}</strong>
-       <small>{latestClosed? h(latestClosed.time+300000)+' الإمارات · ':''}{String(x?.candleSource||'المصدر غير متاح')}</small>
-       <div className="qannas-rail-separator">الرصد والتحليل فقط</div>
+       <small>{freshObservation&&forming?'سعر الرسم الجاري':'سعر الرسم · آخر إغلاق M5'}</small>
+       <strong dir="ltr">{n(freshObservation&&forming?forming.close:latestClosed?.close)}</strong>
+       <small>{latestClosed? 'آخر إغلاق '+h(latestClosed.time+300000)+' الإمارات · ':''}{String(x?.candleSource||'المصدر غير متاح')}</small>
+       <div className="qannas-rail-separator">السعر المرجعي اللحظي أعلى الصفحة</div>
      </section>
      <MarketQualityBrain now={now} marketOpen={marketOpen} historical={historicalOnly||providerTransition}
        m1={x?.chartCandles} m5={x?.chartHigherFrames?.m5} m15={x?.chartHigherFrames?.m15}/>
