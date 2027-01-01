@@ -31,6 +31,10 @@ const base={prior:null,scope:'GOLD:venue',now,price:99.45,ready:true,bars,opport
  lean:{side:'WAIT'},m1Side:'BUY',m15Side:'BUY'};
 const profile={ready:false,side:'WAIT',profileReady:true,profileBasis:'QUOTE_UPDATES',
  quality:'INDICATIVE_BROKER',asOf:now-1000,observedAt:now-500,poc:100.2,val:99.2,vah:100.8};
+// Original fixture also sweeps price support. The higher-ranked reclaim
+// competes with the profile. Isolate the profile by removing the sweep.
+assert.equal(step({...base,flow:profile}).setupKind,'RECLAIM');
+for(let i=0;i<14;i++)bars[i]={...bars[i],low:98.9};
 const plan=step({...base,flow:profile});
 assert.equal(plan.setupKind,'PROFILE');assert.equal(plan.phase,'ARMED');
 assert.equal(plan.side,'BUY');assert.equal(plan.flowAligned,false,'quotes cannot masquerade as executed order flow');

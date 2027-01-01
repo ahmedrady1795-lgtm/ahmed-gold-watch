@@ -4,6 +4,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+RUN node tests/early-scout.cjs && node tests/sniper-early-upgrade.cjs && node tests/sniper-market-context.cjs
 RUN node tests/news-event-review.cjs && node tests/news-forecast-sources.cjs
 RUN node tests/news-verified-bls.cjs && node tests/pre-news-gold-lean.cjs && node tests/news-calendar-coherence.cjs && node tests/news-official-2027.cjs
 RUN node tests/scalp-research-archive.mjs

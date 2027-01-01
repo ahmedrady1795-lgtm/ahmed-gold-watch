@@ -26,7 +26,10 @@ const mirror=b=>({...b,open:200-b.open,close:200-b.close,high:200-b.low,low:200-
 const sell=step({...base,price:200-base.price,bars:bars.map(mirror),m1Side:'SELL',m15Side:'SELL'});
 assert.equal(sell.setupKind,'PULLBACK');assert.equal(sell.side,'SELL');
 assert.ok(Math.abs(sell.trigger-(200-buy.trigger))<1e-9,'symmetric buy and sell logic');
-assert.notEqual(step({...base,m15Side:'WAIT'})?.setupKind,'PULLBACK','no direction solely from a preceding drive');
+// A neutral M15 now explicitly permits closed M1 agreement. An opposing
+// M1 direction must still prevent a preceding drive from arming by itself.
+assert.equal(step({...base,m15Side:'WAIT'})?.setupKind,'PULLBACK');
+assert.notEqual(step({...base,m15Side:'WAIT',m1Side:'SELL'})?.setupKind,'PULLBACK','no direction solely from a preceding drive');
 assert.equal(step({...base,price:buy.trigger+.1}),null,'no hindsight setup after local break');
 assert.equal(step({...base,bars:[...bars,{time:now-1000,open:101.4,high:buy.trigger+.2,low:101.3,close:101.4}]}),null,
  'an already-touched live edge cannot be armed on return');

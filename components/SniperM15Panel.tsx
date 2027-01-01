@@ -64,7 +64,8 @@ import {goldMarketSession,goldM15SessionBreakOnly} from '../lib/gold-market-sess
 import {buildChartOverlay} from '../lib/chart-trading-overlay';
 import {detectPreMovePressure} from '../lib/pre-move-pressure';
 import {assessSniperLiveOpportunity} from '../lib/sniper-live-opportunity';
-import {advanceEarlySetup,earlySetupOpportunity,type EarlySetup} from '../lib/sniper-early-setup';
+import {goldQuoteMatchesCandles} from '../lib/gold-preparation-lead';
+import {advanceEarlySetup,earlySetupOpportunity,selectEarlyDisplay,scoutRange,type ScoutRange,type EarlySetup} from '../lib/sniper-early-setup';
 import {assessM5CandleLean,observeClosedM5Trend,detectWaveEnd,detectLiveWaveEnd} from '../lib/sniper-m5-candle-lean';
 import SniperOpportunityMarkers from './SniperOpportunityMarkers';
 import SniperOpportunityHistory from './SniperOpportunityHistory';
@@ -609,6 +610,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
    [asset,marketOpen,m.sniper.view.priceFresh,providerTransition,now,price,actualFlowSameVenue,flowPacket,m.candles]);
  // Arm in this session before crossing. Historical momentum markers are
  // retained for audit but never reused as the current early opportunity.
+ const [watchState,setWatchState]=useState<EarlySetup|null>(null);
  const [earlyState,setEarlyState]=useState<EarlySetup|null>(null);
  const paxg=usePaxgFlow(asset==='GOLD'&&marketOpen);
  const goldPerp=usePaxgFlow(asset==='GOLD'&&marketOpen,'/api/gold-perp-flow');
@@ -633,7 +635,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
  },[asset,marketOpen,displayLiveGold]);
  const displayedGold=goldLiquidityDisplay(displayLiveGold,lastGoldLiquidity,flowDisplayNow,asset==='GOLD'&&marketOpen);
  const waveScope=[asset,x?.candleSource,liveQuote?.source].join(':');
- const [waveQuotes,setWaveQuotes]=useState<{scope:string;rows:{at:number;price:number}[]}>({scope:'',rows:[]});
+ const [waveQuotes,setWaveQuotes]=useState<{scope:string;rows:{at:number;price:number}[];minute?:ScoutRange|null}>({scope:'',rows:[]});
  useEffect(()=>{
    const at=Number(liveQuote?.sourceTime),p=Number(liveQuote?.price);
    if(!marketOpen||providerTransition||historicalOnly||!m.sniper.view.priceFresh||
@@ -643,7 +645,8 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
    setWaveQuotes(old=>{
      const rows=old.scope===waveScope?old.rows:[];
      if(rows.length&&at<=rows[rows.length-1].at)return old;
-     return {scope:waveScope,rows:[...rows.slice(-5),{at,price:p}]};
+     return {scope:waveScope,rows:[...rows.slice(-5),{at,price:p}],
+       minute:scoutRange(old.scope===waveScope?old.minute??null:null,at,p,now)};
    });
  },[waveScope,now,liveQuote?.sourceTime,liveQuote?.price,liveQuote?.source,marketOpen,providerTransition,historicalOnly,m.sniper.view.priceFresh]);
  const waveEnd=useMemo(()=>detectLiveWaveEnd({now,sourceReady:marketOpen&&Boolean(m.sniper.view.priceFresh)&&!providerTransition&&!historicalOnly,
@@ -669,8 +672,20 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
    flow:combinedGold,priorFlow:prewaveFlows.scope===waveScope?prewaveFlows.prior:null,
    news:contextPacket?.asset===asset?contextPacket.news:null,profile:flowProfile}):null,
  [asset,now,price,liveQuote?.sourceTime,marketOpen,m.sniper.view.priceFresh,providerTransition,historicalOnly,m.candles,waveQuotes,waveScope,combinedGold,prewaveFlows,contextPacket,flowProfile]);
- const trackedSetup=useMemo(()=>advanceEarlySetup({
-   prior:earlyState,scope:asset+':'+String(x?.candleSource||''),now,price,
+ const goldScout=useMemo(()=>{
+   if(asset!=='GOLD')return undefined;
+   const feed=String(liveQuote?.source||'').replace(/ WebSocket$/,'');
+   const valid=liveQuote?.ok===true&&liveQuote.status==='live'&&
+     goldQuoteMatchesCandles(feed,String(x?.candleSource||''));
+   const bid=liveQuote?.bid,ask=liveQuote?.ask;
+   const spread=bid==null&&ask==null?null:
+     Number.isFinite(bid)&&Number.isFinite(ask)&&bid>0&&ask>=bid&&
+     liveQuote?.price>=bid&&liveQuote?.price<=ask?ask-bid:NaN;
+   return {range:valid?scoutRange(waveQuotes.scope===waveScope?waveQuotes.minute??null:null,
+     liveQuote.sourceTime,liveQuote.price,now):null,spread};
+ },[asset,liveQuote,now,x?.candleSource,waveQuotes,waveScope]);
+ const setupInput=useMemo<Omit<Parameters<typeof advanceEarlySetup>[0],'prior'>>(()=>({
+   scope:asset+':'+String(x?.candleSource||''),now,price,
    previousQuote:observedM15?.feedKey===[asset,x?.candleSource,liveQuote?.source].join(':')&&
      observedM15?.lastAt===Number(liveQuote?.sourceTime)&&observedM15?.close===price?
      observedM15?.previousQuote:null,
@@ -687,11 +702,19 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
           goldPerp.absorptionWatch!=null||goldPerp.accelerationSide!=null||Boolean(goldPerp.crossFlow?.preparation?.length))))?goldPerp:paxg):null,flow:flowProfile,shortTape:tapeWatch,liquidity:liquidityMagnets,watch:watchMap,marketContext,
    m1Side:nextM1.ready?nextM1.side:'WAIT',
    m15Side:entryTrend
- }),[earlyState,asset,paxg,goldPerp,localMl,btcCross,combinedGold,liquidity.zones,x?.candleSource,now,price,liveQuote?.sourceTime,liveQuote?.source,observedM15,
+ }),[asset,paxg,goldPerp,localMl,btcCross,combinedGold,liquidity.zones,x?.candleSource,now,price,liveQuote?.sourceTime,liveQuote?.source,observedM15,
    marketOpen,m.sniper.view.priceFresh,providerTransition,m.candles,
    liveOpportunity,candleLean,flowProfile,tapeWatch,liquidityMagnets,watchMap,marketContext,
    nextM1.ready,nextM1.side,entryTrend]);
- useEffect(()=>{if(trackedSetup!==earlyState)setEarlyState(trackedSetup);},[trackedSetup,earlyState]);
+ const confirmation=useMemo(()=>advanceEarlySetup({...setupInput,prior:earlyState}),[setupInput,earlyState]);
+ const watchSetup=useMemo(()=>goldScout?advanceEarlySetup({
+   ...setupInput,prior:watchState,scout:goldScout,
+   previousQuote:waveQuotes.scope===waveScope?
+     (waveQuotes.rows.at(-1)?.at===setupInput.quoteAt?waveQuotes.rows.at(-2):waveQuotes.rows.at(-1)):null
+ }):null,[goldScout,setupInput,watchState,waveScope,waveQuotes]);
+ const trackedSetup=goldScout?selectEarlyDisplay(confirmation,watchSetup):confirmation;
+ useEffect(()=>{if(confirmation!==earlyState)setEarlyState(confirmation);},[confirmation,earlyState]);
+ useEffect(()=>{if(watchSetup!==watchState)setWatchState(watchSetup);},[watchSetup,watchState]);
  // Record the next candle while its opening price is still unknown.
  const forecastScope=JSON.stringify([asset,x?.candleSource,liveQuote?.source]);
 
@@ -2237,6 +2260,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
    </aside>}
    </div>
    <aside className={'sniper-chart-command sniper-command-below is-'+commandState.toLowerCase()}
+     data-scout-engine={asset==='GOLD'?'gold-m1-v2':undefined}
      data-qannas-chart-signal={commandState}
      data-qannas-chart-side={commandSide}
      aria-label={'حالة القناص: '+commandHeadline}>
@@ -2246,9 +2270,14 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
          <strong>{directionText(visiblePreOpen.side)} · قبلها {Math.ceil((visiblePreOpen.target-visiblePreOpen.issued)/1000)}ث{openingConflict?' · تعارض حي، ليس دخولًا':''}</strong>
        </div>}
      <div className="sniper-chart-command-head">
-       <small>{visiblePreOpen?'الرصد الحالي':'M1/M5'}</small>
-       <strong>{waveEnd?(waveEnd.side==='SELL'?'نهاية صعود؟':'نهاية هبوط؟'):commandConfirmed?(commandSide==='BUY'?'شراء':'بيع'):conflict?'تعارض الاتجاه':commandWatch?(commandTrigger!=null?(commandSide==='BUY'?'شراء مشروط':'بيع مشروط'):(commandSide==='BUY'?'ميل صاعد':'ميل هابط')):commandFollowing?'الحركة بدأت':'لا فرصة مؤهلة'}</strong>
+       <small>{visiblePreOpen?'الرصد الحالي':asset==='GOLD'?'القنص المبكر · M1':'M1/M5'}</small>
+       <strong>{waveEnd?(waveEnd.side==='SELL'?'نهاية صعود؟':'نهاية هبوط؟'):conflict?'تعارض الاتجاه':commandConfirmed?(commandSide==='BUY'?'شراء':'بيع'):commandM1&&trackedSetup?.scout&&earlyOpportunity===movementSignal&&!conditionalEntry?(commandSide==='BUY'?'ترقّب صعود':'ترقّب هبوط'):commandWatch?(commandTrigger!=null?(commandSide==='BUY'?'شراء مشروط':'بيع مشروط'):(commandSide==='BUY'?'ميل صاعد':'ميل هابط')):commandFollowing?'الحركة بدأت':'لا فرصة مؤهلة'}</strong>
      </div>
+     {trackedSetup?.scout&&!conflict&&earlyOpportunity===movementSignal&&commandM1&&
+       <small role="status" style={{color:'#9de8da',lineHeight:1.6}}>
+         {trackedSetup.approach?(trackedSetup.setupKind==='MICRO'?'تجمّع أسعار داخل الدقيقة':'اقتراب من نطاق ٣ شموع'):'ترقّب قبل الكسر'}
+         {' · '+Math.max(0,Math.ceil((trackedSetup.expiresAt-now)/1000))+' ث متبقية · مراقبة فقط'}
+       </small>}
      {prewave&&['PREBREAK','WAVE_END','ABSORPTION_WATCH'].includes(prewave.stage)&&
        <small role="status" data-prewave-stage={prewave.stage} style={{color:directionColor(prewave.side)}} title={prewave.reason}>
          {prewave.stage==='ABSORPTION_WATCH'?'امتصاص محتمل':prewave.stage==='WAVE_END'?(prewave.side==='BUY'?'نهاية هبوط؟':'نهاية صعود؟'):(prewave.side==='BUY'?'شراء مبكر':'بيع مبكر')} · بحثي

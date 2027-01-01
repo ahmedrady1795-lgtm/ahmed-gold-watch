@@ -18,6 +18,7 @@ export type EarlySetup={
  targets:number[];reason:string;score?:number;setupKind?:'PRESSURE'|'SWEEP'|'COMPRESSION'|'RECLAIM'|'MICRO'|'COIL'|'ZONE'|'PULLBACK'|'PROFILE'|'STRUCTURE';retestAt?:number|null;
  trendSide?:'BUY'|'SELL'|'WAIT';flowAligned?:boolean;localStructureAligned?:boolean;contextNote?:string;
  selectionMargin?:number|null;selectionAgreement?:boolean;selectionConflict?:boolean;
+ scout?:boolean; approach?:boolean;
  liveReversalAt?:number;liveReversalSource?:string;
 };
 /** A confirmed impulse is a description of CLOSED M1 momentum, not a
@@ -136,9 +137,22 @@ export function liveGoldReversal(input:{now:number;price:number;quoteAt?:number|
    source:evidence.map(v=>v.source).join(' / '),kind:e.kind};
 }
 
+// Only sampled prices from this feed and minute. Never treat these as a closed bar.
+export type ScoutRange={firstAt:number;count:number;time:number;low:number;high:number;at:number;price:number};
+export function scoutRange(prev:ScoutRange|null,at:number,price:number,now:number):ScoutRange|null{
+ if(![at,price,now].every(Number.isFinite)||price<=0||at<=0||at>now||now-at>10000)return null;
+ const time=Math.floor(at/60000)*60000;
+ if(time!==Math.floor(now/60000)*60000)return null;
+ if(!prev||prev.time!==time)return {firstAt:at,count:1,time,low:price,high:price,at,price};
+ if(prev.at>at||prev.at===at&&prev.price!==price)return null;
+ if(prev.at===at)return prev;
+ return {firstAt:prev.firstAt,count:prev.count+1,time,low:Math.min(prev.low,price),high:Math.max(prev.high,price),at,price};
+}
+
 /** Session-only arming: reloading cannot invent an earlier observation. */
 export function advanceEarlySetup(input:{prior:EarlySetup|null;scope:string;now:number;
  proxy?:PaxgFlow|null;goldPerp?:PaxgFlow|null;localMl?:LocalCandleMl|null;btcCross?:BtcCrossFlow|null;goldCombined?:GoldCombinedLiquidity|null;previousQuote?:{at:number;price:number}|null;
+ scout?:{range:ScoutRange|null;spread:number|null};
  price:number|null;quoteAt?:number|null;ready:boolean;bars:unknown;opportunity:LiveOpportunity;lean:M5CandleLean;
  flow?:FlowProfileDecision|null;
  shortTape?:{side:'BUY'|'SELL';trigger:number;invalidation:number;asOf:number;source:string;deltaPct:number}|null;
@@ -149,7 +163,16 @@ export function advanceEarlySetup(input:{prior:EarlySetup|null;scope:string;now:
  let prior=input.prior?.scope===input.scope?input.prior:null;
  if(!Number.isFinite(now)||price==null||!Number.isFinite(price)||price<=0)return null;
  if(prior&&now<prior.lastAt)return null;
- if(!input.ready)return prior?(prior.phase==='CANCELLED'?prior:{...prior,phase:'CANCELLED',lastAt:now,reason:'البيانات غير حديثة؛ الإعداد ملغي'}):null;
+ const scout=input.scout,range=scout?.range,spread=scout?.spread??0;
+ const usable=!scout||Boolean(range&&range.price===price&&range.at===input.quoteAt&&
+   range.at<=now&&now-range.at<=10000&&range.time===Math.floor(now/60000)*60000&&
+   range.high>=price&&range.low<=price&&range.low>0&&Number.isFinite(spread)&&spread>=0);
+ // The first screen refresh after a minute boundary can still carry the
+ // previous quote. Don't cancel a valid arm or count that quote as a test.
+ if(input.ready&&scout&&!range&&prior&&input.quoteAt!=null&&input.quoteAt<=now&&
+    now-input.quoteAt<=10000&&Math.floor(input.quoteAt/60000)<Math.floor(now/60000)&&
+    now<prior.expiresAt)return prior;
+ if(!input.ready||!usable)return prior?(prior.phase==='CANCELLED'?prior:{...prior,phase:'CANCELLED',lastAt:now,reason:'البيانات غير حديثة؛ الإعداد ملغي'}):null;
  // Count flow/profile ONLY if it was observed on the matching venue before this
  // decision, with a fresh real timestamp. Unavailable DOM is never agreement.
  const knownZones=(input.zones??[]).filter(z=>z.confirmedAt!=null&&z.confirmedAt<=now&&
@@ -179,7 +202,9 @@ export function advanceEarlySetup(input:{prior:EarlySetup|null;scope:string;now:
  // prior historical markers untouched. No single proxy earns broker-flow credit.
  const reversal=input.scope.startsWith('GOLD:')?liveGoldReversal({now,price,quoteAt:input.quoteAt,
    previousQuote:input.previousQuote,bars:input.bars,perp:input.goldPerp??input.proxy}):null;
- if(reversal&&prior?.phase!=='TRIGGERED'&&
+ if(reversal&&(!scout||range&&spread<=reversal.atr*.25&&
+    (reversal.side==='BUY'?range.high<reversal.trigger&&range.low>reversal.invalidation:
+      range.low>reversal.trigger&&range.high<reversal.invalidation))&&prior?.phase!=='TRIGGERED'&&
    !(prior?.phase==='ARMED'&&prior.side===reversal.side)&&
    !(prior?.liveReversalAt!=null&&prior.sourceAt>=reversal.sourceAt)&&
    (flowSide==='WAIT'||flowSide===reversal.side)&&
@@ -293,6 +318,9 @@ export function advanceEarlySetup(input:{prior:EarlySetup|null;scope:string;now:
      if(knownZones.some(z=>insideOpposition(z,prior!.side==='BUY',prior!.trigger)||
        insideOpposition(z,prior!.side==='BUY',price)))return {...prior,phase:'CANCELLED',
        lastPrice:price,lastAt:now,reason:'سعر التفعيل داخل منطقة عرض أو طلب معاكسة مؤكدة'};
+     if(scout&&(spread>prior.atr*.25||prior.targets.length>0&&
+       Math.abs(prior.targets[0]-prior.trigger)<spread))return {...prior,phase:'CANCELLED',lastAt:now,
+       lastPrice:price,reason:'اتسع السبريد وقت الكسر؛ التفعيل ملغي'};
      const extension=Math.abs(price-prior.trigger);
      if(extension>prior.atr*.35)return {...prior,phase:'CANCELLED',lastAt:now,
        lastPrice:price,reason:'السعر تجاوز منطقة التفعيل؛ لا نطارد الموجة'};
@@ -307,6 +335,8 @@ export function advanceEarlySetup(input:{prior:EarlySetup|null;scope:string;now:
      // Two distinct fresh observations separated by >= 2.5s, not a one-tick wick.
      // Confirmation records the LATER observed price/time, never backdates it.
      const firstQuoteAt=prior.crossedQuoteAt??prior.crossedAt;
+     if(scout&&(quoteAt-firstQuoteAt>15000||now-prior.crossedAt>15000))return {...prior,phase:'CANCELLED',lastAt:now,
+       lastPrice:price,reason:'انتهت مهلة ثبات الكسر على تحديثين حديثين'};
      const laterQuote=quoteAt-firstQuoteAt>=2500;
      const heldFirstPrice=prior.crossedPrice!=null&&
        (prior.side==='BUY'?price>=prior.crossedPrice:price<=prior.crossedPrice);
@@ -349,6 +379,7 @@ export function advanceEarlySetup(input:{prior:EarlySetup|null;scope:string;now:
  if(!(atr>0)||atr>price*.04)return prior;
  const ctx=input.marketContext;
  const contextFresh=Boolean(ctx&&Number.isFinite(ctx.asOf)&&ctx.asOf<=now&&now-ctx.asOf<=180000);
+ if(scout&&(range?.time!==sourceAt||spread>atr*.25))return prior;
  const op=input.opportunity;
  let side:'BUY'|'SELL'|null=null,trigger=0,invalidation=0;
  let setupKind:EarlySetup['setupKind']='PRESSURE';
@@ -918,15 +949,61 @@ export function advanceEarlySetup(input:{prior:EarlySetup|null;scope:string;now:
      invalidation:buy?last.low-atr*.08:last.high+atr*.08,
      reason:'رفض مبكر عند '+(buy?'طلب':'عرض')+' محدد قبل اللمس؛ السعر قريب من المنطقة'});
  }
+ // Early price-only approach: two ordered live quotes advance toward the
+ // frozen edge of a tight three-bar range. Do not infer traded volume.
+ let approach:Candidate|undefined,liveBox:Candidate|undefined;
+ if(scout&&previous&&at!=null&&previous.at>=sourceAt&&at-previous.at>=500&&
+    at-previous.at<=10000&&previous.price>0&&input.m1Side&&input.m1Side!=='WAIT'&&
+    (m15Direction==='WAIT'||m15Direction===input.m1Side)){
+   const buy=input.m1Side==='BUY',sign=buy?1:-1,box=bars.slice(-3);
+   const hi=Math.max(...box.map(b=>b.high)),lo=Math.min(...box.map(b=>b.low));
+   const advance=sign*(price-previous.price);
+   const rising=sign*(last.close-box[0].close)>atr*.12;
+   // The local extrema are from the observed part of this minute. A pause
+   // inside the previous bar can break well before the whole M1 range.
+   if(range&&range.count>=4&&range.at-range.firstAt>=9000&&advance>=atr*.025&&
+      range.high-range.low>=atr*.2&&range.high-range.low<=atr*.60&&
+      range.low>=last.low&&range.high<=last.high&&spread<=atr*.12){
+     liveBox={side:input.m1Side,setupKind:'MICRO',
+       trigger:buy?range.high+atr*.05:range.low-atr*.05,
+       invalidation:buy?range.low-atr*.08:range.high+atr*.08,
+       reason:'تجمّع أسعار حي داخل آخر شمعة مغلقة مع عودة ضغط M1'};
+     candidates.push(liveBox);
+   }
+   if(rising&&hi-lo<=atr*1.8&&hi-lo>=atr*.85&&previous.price>=lo&&previous.price<=hi&&
+      advance>=Math.max(spread*.5,atr*.04)&&advance<=atr*.3){
+     approach={side:input.m1Side,setupKind:'PRESSURE',
+       trigger:buy?hi+atr*.05:lo-atr*.05,invalidation:buy?lo-atr*.08:hi+atr*.08,
+       reason:'اقتراب مبكر من طرف نطاق ٣ شموع M1 مغلقة على تحديثين سعريين'};
+     candidates.push(approach);
+   }
+ }
  // Treat each trigger as a prospective choice. Reject an already-crossed
  // level BEFORE comparing scores; a high-scoring remote candidate must never
  // suppress a nearby valid one. Zone observations are available but do not
  // outrank genuine pre-break preparations.
+ // A pressure move already visible on two same-minute samples can
+ // be monitored a little farther from the trigger, never after a touch.
+ const armReach=(dir:'BUY'|'SELL')=>scout&&previous&&at!=null&&
+   previous.at>=sourceAt&&at-previous.at>=500&&at-previous.at<=10000&&
+   previous.price>0&&(dir==='BUY'?1:-1)*(price-previous.price)>=Math.max(atr*.04,spread*.5)&&
+   (m15Direction==='WAIT'||m15Direction===dir)?atr*.95:atr*.8;
  const viable=candidates.filter(c=>{
    if(observingSameBar&&c!==liveReclaim&&c!==proxyPressure&&c!==assistedReversal&&c!==goldRetest)return false;
    const remaining=c.side==='BUY'?c.trigger-price:price-c.trigger;
    const risk=c.side==='BUY'?price-c.invalidation:c.invalidation-price;
    const buy=c.side==='BUY';
+   if(scout&&range&&c.setupKind!=='ZONE'){
+     const touched=buy?range.high>=c.trigger||range.low<=c.invalidation:
+       range.low<=c.trigger||range.high>=c.invalidation;
+     const fast=c===liveBox||c===liveReclaim;
+     // A quote backing away from a near touch is not a new early warning.
+     // The intraminute patterns instead define their level from that probe.
+     const closest=buy?c.trigger-range.high:range.low-c.trigger;
+     if(!fast&&closest<Math.max(atr*.15,spread))return false;
+     if(touched||remaining<Math.max(atr*(fast ? .07 : .15),spread)||
+        risk<Math.max(atr*(fast ? .16 : .55),spread*2))return false;
+   }
    if(c.setupKind!=='ZONE'&&knownZones.some(z=>insideOpposition(z,buy,c.trigger)))return false;
    const extended=(buy?price-recentLow:recentHigh-price)>atr*1.8;
    if(c.setupKind!=='ZONE'&&extended&&zones.some(z=>{
@@ -939,7 +1016,7 @@ export function advanceEarlySetup(input:{prior:EarlySetup|null;scope:string;now:
      b&&Number.isFinite(b.time)&&b.time>=sourceAt&&b.time<=now&&
      Number.isFinite(b.low)&&Number.isFinite(b.high)&&
      (c.side==='BUY'?b.high>=c.trigger:b.low<=c.trigger));
-   return remaining>0&&remaining<=atr*.8&&risk>0&&!touched&&
+   return remaining>0&&remaining<=armReach(c.side)&&risk>0&&!touched&&
      (c.setupKind==='ZONE'||closedImpulse==='WAIT'||closedImpulse===c.side)&&
      (flowSide==='WAIT'||flowSide===c.side)&&
      (sweptSide==='WAIT'||sweptSide===c.side);
@@ -1126,7 +1203,7 @@ export function advanceEarlySetup(input:{prior:EarlySetup|null;scope:string;now:
    (Array.isArray(input.bars)?input.bars:[]).some((b:Bar)=>b&&Number.isFinite(b.time)&&
      b.time>=sourceAt&&b.time<=now&&Number.isFinite(b.high)&&Number.isFinite(b.low)&&
      (side==='BUY'?b.high>=trigger:b.low<=trigger));
- if(remaining<=0||remaining>atr*.8||risk<=0||touched)return prior;
+ if(remaining<=0||remaining>armReach(side)||risk<=0||touched)return prior;
  // Freeze nearby observed price objectives for EVERY setup, not just the
  // pressure detector's side. Never synthesize a profit target from ATR.
  const watchFresh=input.watch?.ready&&input.watch.asOf!=null&&
@@ -1150,7 +1227,15 @@ export function advanceEarlySetup(input:{prior:EarlySetup|null;scope:string;now:
  const targets:number[]=[];
  for(const target of targetPrices)
    if(!targets.some(t=>Math.abs(t-target)<atr*.1))targets.push(target);
- return {scope:input.scope,side,phase:setupKind==='ZONE'?'OBSERVING':'ARMED',
+ if(scout&&setupKind!=='ZONE'){
+   // Keep the actual nearest objective; never move it or the stop to pass.
+   const room=Math.abs(targets[0]-trigger);
+   if(chosen===liveBox&&room<Math.abs(trigger-invalidation))return prior;
+   if(selectionConflict||!Number.isFinite(room)||room<Math.max(spread,atr*.10)||
+      room>atr*1.25)return prior;
+   reason+=scout.spread==null?' · فحص المسافة والإبطال، السبريد غير متاح':' · فحص السبريد والمسافة والإبطال قبل الكسر';
+ }
+ return {scope:input.scope,side,scout:!!scout,approach:chosen===approach||chosen===liveBox,phase:setupKind==='ZONE'?'OBSERVING':'ARMED',
    sourceAt,armedAt:now,expiresAt:now+180000,
    trigger,invalidation,atr,priceAt:price,lastPrice:price,lastAt:now,triggeredAt:null,
    crossedAt:null,crossedQuoteAt:null,crossedPrice:null,retestAt:null,score:evidenceScore,setupKind,
@@ -1167,7 +1252,7 @@ export function earlySetupOpportunity(state:EarlySetup|null):LiveOpportunity{
  const direction=state?.side==='BUY'?1:-1;
  const risk=state?direction*(state.priceAt-state.invalidation):0;
  const reward=state?.targets.length?direction*(state.targets[0]-state.priceAt):0;
- const qualified=state?.phase==='TRIGGERED'&&state.liveReversalAt==null&&!opposed&&
+ const qualified=state?.phase==='TRIGGERED'&&!state.scout&&state.liveReversalAt==null&&!opposed&&
    (context==='ALIGNED'||state.flowAligned===true||state.localStructureAligned===true)&&
    (state.score??0)>=4&&state.selectionConflict!==true&&
    risk>0&&risk<=state.atr*3&&
@@ -1183,4 +1268,12 @@ export function earlySetupOpportunity(state:EarlySetup|null):LiveOpportunity{
    quality:qualified?'SETUP':opposed?'COUNTERTREND':'OBSERVATION',
    reason:state?.reason??'انتظار إعداد قبل الحركة؛ الزخم وحده لا يصدر شراء أو بيع',
    targetNote:'مستويات مراقبة ثابتة، وليست ضمان وصول',tradeEligible:false};
+}
+
+// Keep the confirmation lifecycle independent of the price scout. Neither
+// a new alert nor a rejected alert can qualify a different legacy trigger.
+export function selectEarlyDisplay(confirmation:EarlySetup|null,watch:EarlySetup|null){
+ if(confirmation?.phase==='TRIGGERED'&&earlySetupOpportunity(confirmation).quality==='SETUP')
+   return confirmation;
+ return watch;
 }
