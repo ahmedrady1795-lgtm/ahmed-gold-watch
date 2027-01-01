@@ -1,10 +1,12 @@
 import {getQuoteData} from './market-hub';
+import {goldMarketSession} from './gold-market-session';
+import {emptyCrossTickShadow,observeCrossTick,summarizeCrossTick,type CrossTickShadowState} from './cross-asset-tick-shadow';
 import {acceptGoldPulse,type GoldPulse} from './gold-tick-quality';
 import {ingestLiveCandle,completedLiveCandles,type LiveBars} from './live-candles';
 type Asset='BTC'|'GOLD';
 type Side='BUY'|'SELL'|'WAIT';
-type Tick={at:number;price:number;bid:number|null;ask:number|null;bidQty:number|null;askQty:number|null;source:string};
-type State={started:boolean;ticks:Record<Asset,Tick[]>;sockets:any[];btcBars?:LiveBars};
+type Tick={at:number;price:number;bid:number|null;ask:number|null;bidQty:number|null;askQty:number|null;source:string;live?:boolean};
+type State={started:boolean;ticks:Record<Asset,Tick[]>;sockets:any[];btcBars?:LiveBars;crossResearch?:CrossTickShadowState};
 
 declare global {
   // eslint-disable-next-line no-var
@@ -29,7 +31,7 @@ export function parseCoinbaseTicker(j:any,now:number):Tick|null{
   const at=Date.parse(j.time),price=positive(j.price);
   if(price==null||!Number.isFinite(at)||at>now||now-at>MAX_TICK_AGE_MS)return null;
   const b=positive(j.best_bid),a=positive(j.best_ask),coherent=b!=null&&a!=null&&b<=a;
-  return {at,price,bid:coherent?b:null,ask:coherent?a:null,bidQty:null,askQty:null,source:'Coinbase server WebSocket'};
+  return {at,price,bid:coherent?b:null,ask:coherent?a:null,bidQty:null,askQty:null,source:'Coinbase server WebSocket',live:true};
 }
 function push(asset:Asset,t:Tick,now=Date.now()){
   const s=state(),last=s.ticks[asset].at(-1);
@@ -80,11 +82,22 @@ export function startServerTickBrain(){
     ws=>ws.send(JSON.stringify({type:'subscribe',product_ids:['BTC-USD'],channels:['ticker']})),
     j=>{const now=Date.now(),tick=parseCoinbaseTicker(j,now);return tick?push('BTC',tick,now):false;}
   );
-  let goldBusy=false,lastGoldPulse:GoldPulse|null=null;
+  let goldBusy=false,lastGoldPulse:GoldPulse|null=null,goldWasOpen=false;
   const pollGold=async()=>{
+    const at=Date.now(),open=goldMarketSession(at).open;
+    if(!open){
+      // Standard gold reference session is closed. Avoid needless polling
+      // on the free tier; the ordinary quote/chart API can still show last
+      // reference prices. Old live velocity is not valid after reopening.
+      const s=state();s.ticks.GOLD=[];lastGoldPulse=null;
+      if(goldWasOpen&&s.crossResearch)observeCrossTick(s.crossResearch,at,null,null,false);
+      goldWasOpen=false;return;
+    }
+    goldWasOpen=true;
     if(goldBusy)return;goldBusy=true;
     try{
       const q=await getQuoteData({forceExternal:true}),observedAt=Date.now();
+      if(!goldMarketSession(observedAt).open)return;
       const pulse=acceptGoldPulse(q,observedAt,lastGoldPulse);
       // A provider quote fetched now may describe an older market tick.
       // Never relabel delayed observations with HTTP receipt time or accept
@@ -93,9 +106,16 @@ export function startServerTickBrain(){
       const accepted=push('GOLD',{
         at:pulse.sourceTime,price:pulse.price,
         bid:pulse.bid,ask:pulse.ask,bidQty:null,askQty:null,
-        source:String(q?.source||'Gold external quote')+' timestamp-verified server pulse'
+        source:String(q?.source||'Gold external quote')+' timestamp-verified server pulse',live:q?.status==='live'
       },observedAt);
-      if(accepted)lastGoldPulse=pulse;
+      if(accepted){
+        lastGoldPulse=pulse;
+        // Use only the pair already received by this process. No new request,
+        // polling timer, DXY proxy or trade decision originates here.
+        const s=state(),research=s.crossResearch||=emptyCrossTickShadow();
+        observeCrossTick(research,observedAt,s.ticks.GOLD.at(-1),
+          s.ticks.BTC.at(-1),goldMarketSession(observedAt).open);
+      }
     }catch{}finally{goldBusy=false;}
   };
   void pollGold();
@@ -119,7 +139,7 @@ export function getCoinbaseClosedCandles(now=Date.now()){
   return live?completedLiveCandles(live,now):[];
 }
 export function getServerTickSignal(asset:Asset,now=Date.now()){
-  if(!Number.isFinite(now))return null;
+  if(!Number.isFinite(now)||asset==='GOLD'&&!goldMarketSession(now).open)return null;
   const arr=state().ticks[asset].filter(x=>x.at<=now&&now-x.at<=(asset==='GOLD'?24000:18000)),latest=arr.at(-1);
   const minSamples=asset==='GOLD'?3:5,maxAgeMs=asset==='GOLD'?6500:4500;
   if(!latest||arr.length<minSamples||now-latest.at>maxAgeMs)return null;
@@ -135,4 +155,8 @@ export function getServerTickSignal(asset:Asset,now=Date.now()){
   const side:Side=raw>=8?'BUY':raw<=-8?'SELL':'WAIT',score=Math.round(cap(43+Math.abs(raw),0,90)),confidence=Math.round(cap(28+Math.abs(raw)*.72+Math.min(20,arr.length*.8),0,86));
   let stage='WARMING';if(side!=='WAIT'&&Math.abs(v1)>=1.1&&Math.abs(acc)>=.3&&persistence>=62)stage='IGNITION';else if(side!=='WAIT'&&Math.abs(v3)>=1.25&&persistence>=60)stage='WAVE_FORMING';else if(side!=='WAIT'&&Math.abs(v3)<=1.05&&Math.abs(acc)>=.16&&persistence>=58)stage='PRE_TRIGGER';
   return {ok:true,side,stage,score,confidence,at:latest.at,velocity1s:Number(v1.toFixed(3)),velocity3s:Number(v3.toFixed(3)),velocity8s:Number(v8.toFixed(3)),acceleration:Number(acc.toFixed(3)),persistence,bboImbalance:Number(q.toFixed(1)),samples:arr.length,source:latest.source};
+}
+
+export function getCrossTickResearch(now=Date.now()){
+  return summarizeCrossTick(state().crossResearch??emptyCrossTickShadow(),now,goldMarketSession(now).open);
 }

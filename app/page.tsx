@@ -369,6 +369,8 @@ export default function Home(){
         <a href="/scalp" className="workspace-scalp-link">سكالب الثواني ↗</a>
         <a href="/cross-research" className="workspace-scalp-link">فرق الحركة · بحث ↗</a>
         <a href="/news-calendar" className="workspace-scalp-link">تقويم الأخبار 2027 ↗</a>
+        <a href="/system-health" className="workspace-scalp-link">حالة العقول ↗</a>
+        <a href="/brain-evidence" className="workspace-scalp-link">نتائج العقول ↗</a>
       </nav>
     </header>
     <section className="content lite-content" aria-label="القناص الذكي">

@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {auditCrossAssetLag} from '../../lib/cross-asset-lag-research';
+import {getCrossTickResearch} from '../../lib/server-tick-brain';
+import CrossTickLive from '../../components/CrossTickLive';
 export const dynamic='force-dynamic';
 export const runtime='nodejs';
 export const metadata={title:'القناص | فرق حركة الذهب والبيتكوين'};
@@ -18,6 +20,7 @@ const time=(v:number|null)=>v==null?'—':new Date(v).toLocaleString('en-GB',{ti
 export default function CrossResearch(){
  let r:ReturnType<typeof getReport>|null=null;
  try{r=getReport()}catch{}
+ const tick=getCrossTickResearch();
  return <main className="shell" dir="rtl" style={{maxWidth:1060,margin:'0 auto',padding:'18px 14px 48px'}}>
   <a href="/" className="workspace-scalp-link">← القناص الرئيسي</a>
   <header style={{margin:'24px 0'}}>
@@ -25,6 +28,7 @@ export default function CrossResearch(){
    <h1 style={{fontSize:'clamp(24px,4vw,38px)',margin:'10px 0'}}>فرق حركة الذهب والبيتكوين</h1>
    <p style={{color:'#bbcad9',maxWidth:720,lineHeight:1.8}}>هل تحرّك أحد السوقين بقوة قبل الآخر؟ نختبر الفكرة على الإغلاقات التاريخية المتزامنة فقط، دون توقع مباشر أو تنفيذ أوامر.</p>
   </header>
+  <CrossTickLive initial={tick}/>
   {!r?<p role="status">أرشيف الشموع غير متاح حاليًا؛ لا توجد نتيجة قابلة للقياس.</p>:<>
    <section style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(130px,1fr))',gap:10}}>
     {[[r.coverage.common,'شمعة M15 متزامنة'],[r.coverage.coveredDays,'أيام UTC ببيانات متزامنة'],[r.coverage.gold,'شموع الذهب'],[r.coverage.bitcoin,'شموع BTC']].map(([v,label])=><div key={label} style={{background:'#0e202c',padding:14,borderRadius:12,border:'1px solid #254251'}}><strong style={{fontSize:24}}>{v}</strong><p style={{margin:'4px 0 0',fontSize:13,color:'#bbcad9'}}>{label}</p></div>)}

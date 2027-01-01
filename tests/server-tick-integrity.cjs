@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript');
-let now=Date.parse('2026-11-15T10:00:00Z'),timers=[],sockets=[],failConstructor=false;
+let now=Date.parse('2026-11-15T10:00:00Z'),timers=[],sockets=[],failConstructor=false,goldFetches=0,goldPoll=null;
 class FakeWS{
  constructor(url){if(failConstructor)throw Error('down');this.url=url;sockets.push(this);}
  send(x){this.sent=JSON.parse(x);}
@@ -11,14 +11,14 @@ const context=vm.createContext({
  Date:class extends Date{static now(){return now}},
  WebSocket:FakeWS,console,
  setTimeout:(fn,ms)=>{const t={fn,ms,unref(){}};timers.push(t);return t;},
- setInterval:(fn,ms)=>({unref(){}})
+ setInterval:(fn,ms)=>{goldPoll=fn;return {unref(){}};}
 });
 const cache=new Map();
 function load(file){
  file=path.resolve(file);if(cache.has(file))return cache.get(file);
  const exports={};cache.set(file,exports);
  context.exports=exports;
- context.require=id=>id==='./market-hub'?{getQuoteData:async()=>null}:id.startsWith('.')?load(path.resolve(path.dirname(file),id+'.ts')):require(id);
+ context.require=id=>id==='./market-hub'?{getQuoteData:async()=>{goldFetches++;return null;}}:id.startsWith('.')?load(path.resolve(path.dirname(file),id+'.ts')):require(id);
  // Independent module context with shared fake global and timers.
  const mod=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText;
  const fn=vm.runInContext('(function(exports,require){'+mod+'\n})',context);
@@ -36,7 +36,7 @@ assert.equal(brain.parseCoinbaseTicker({...packet(),best_bid:'101',best_ask:'100
 assert.equal(brain.parseCoinbaseTicker({...packet(),best_bid:null},now).ask,null);
 assert.equal(brain.parseCoinbaseTicker(packet(),now).at,now);
 brain.startServerTickBrain();brain.startServerTickBrain();
-assert.equal(sockets.length,1);const first=sockets[0];
+assert.equal(sockets.length,1);assert.equal(goldFetches,0,'no gold network poll while standard market closed');const first=sockets[0];
 first.onopen();assert.equal(first.sent.product_ids[0],'BTC-USD');
 first.publish(packet());
 first.publish(packet(now,200));first.publish(packet(now-1,200));
@@ -64,4 +64,5 @@ failConstructor=true;runTimer();
 assert.equal(timers.length,1,'constructor errors retry rather than permanently stopping');
 for(let i=0;i<10;i++){assert.ok(runTimer()<=60000);assert.equal(timers.length,1);}
 assert.equal(timers[0].ms,60000);
+now=Date.parse('2026-11-16T10:00:00Z');void goldPoll();assert.equal(goldFetches,1,'existing poll resumes at open, no extra timer');
 console.log('PASS: causal BTC ticker time, source BBO integrity, no phantom horizons, no closed-socket leak, bounded single retry');
