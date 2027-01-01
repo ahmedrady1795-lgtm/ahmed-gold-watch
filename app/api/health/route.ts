@@ -68,7 +68,7 @@ export async function GET(){
     degradedReasons:ai.reasons,
     checkedAt:Date.now(),
     latencyMs:Date.now()-started,
-    session:{goldOpen,state:goldOpen?'open':'closed'},
+    session:{goldOpen,state:goldOpen?'open':'closed',reference:goldMarketSession(now),brokerQuoteVerified:Boolean(mt5?.fresh),note:'Standard XAUUSD schedule is indicative; fresh broker confirmation required. Not XAUUSD247.'},
     services:{
       ai,
       quote,

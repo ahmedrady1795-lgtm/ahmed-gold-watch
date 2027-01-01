@@ -11,11 +11,12 @@ const states=['AWAIT_QUOTE','CONFIRMING','NO_EDGE','NO_BID_ASK','COST_UNVIABLE',
  'PENDING','ACTIVE','QUICK_TP','STOP','TIME_EXIT','EXPIRED','UNKNOWN'];
 const unresolved=new Set(['AWAIT_QUOTE','CONFIRMING','PENDING','ACTIVE']);
 const validTime=(v,now)=>Number.isSafeInteger(v)&&v>0&&v<=now+60000;
+const RETENTION_MS=21*86400000;
+const observed=r=>['BUY','SELL','FLAT'].includes(r.directionObserved);
+const settled=r=>Number.isFinite(r.netR)&&['QUICK_TP','STOP','TIME_EXIT'].includes(r.state);
 const revision=r=>Math.max(r.directionEvaluatedAt||0,r.closedAt||0,
  r.lastQuoteAt||0,r.issuedAt);
-const rank=r=>Number(['BUY','SELL','FLAT','UNKNOWN'].includes(r.directionObserved))*2+
- Number(r.netR!=null&&Number.isFinite(r.netR)&&
-  ['QUICK_TP','STOP','TIME_EXIT'].includes(r.state));
+const rank=r=>(observed(r)?2:r.directionObserved==='UNKNOWN'?1:0)+4*Number(settled(r));
 
 /** Allowlist prospectively observed early-flow rows from the public research
  * endpoint; preserve uncertainty and reject ambiguous or forged resolutions.
@@ -34,7 +35,7 @@ function cleanEarlyObservations(rows,now,lane='BTC_EARLY_M1'){
    !['OPEN','FAVORABLE_FIRST','ADVERSE_FIRST','NO_THRESHOLD','UNKNOWN'].includes(r.result)||
    typeof r.source!=='string'||!r.source||r.source.length>160||
    typeof r.setup!=='string'||r.setup.length>80||
-   !validTime(r.startedAt,now)||now-r.startedAt>21*86400000||
+   !validTime(r.startedAt,now)||
    !validTime(r.expiresAt,now+60000)||r.expiresAt!==r.startedAt+60000||
    !validTime(r.lastQuoteAt,now)||r.lastQuoteAt>now+60000||
    !Number.isFinite(r.startPrice)||r.startPrice<=0||
@@ -47,6 +48,8 @@ function cleanEarlyObservations(rows,now,lane='BTC_EARLY_M1'){
    (r.result==='OPEN'&&r.resolvedAt!=null)||
    (r.result!=='OPEN'&&r.resolvedAt==null))
    throw Error('Invalid BTC early-flow observation');
+  // Retention is not corruption. A valid expired row cannot invalidate newer evidence.
+  if(now-r.startedAt>RETENTION_MS)return null;
   if(seen.has(r.id))throw Error('Duplicate BTC early-flow ID');
   seen.add(r.id);
   // A genuine first-threshold hit after the frozen horizon is UNKNOWN, not
@@ -62,7 +65,7 @@ function cleanEarlyObservations(rows,now,lane='BTC_EARLY_M1'){
    maxAdverse:r.maxAdverse,result:tooLate?'UNKNOWN':r.result,
    resolvedAt:r.resolvedAt,reason:tooLate?'AFTER_HORIZON_UNVERIFIED':
     String(r.reason||'').slice(0,120)};
- }).sort((a,b)=>a.startedAt-b.startedAt).slice(-360);
+ }).filter(Boolean).sort((a,b)=>a.startedAt-b.startedAt).slice(-360);
 }
 
 export function cleanScalpResearch(input,now=Date.now()){
@@ -74,7 +77,6 @@ export function cleanScalpResearch(input,now=Date.now()){
   if(!r||typeof r!=='object'||!assets.includes(r.asset)||
    !sides.includes(r.side)||!states.includes(r.state)||
    !validTime(r.issuedAt,now)||r.id!==r.issuedAt||
-   now-r.issuedAt>21*86400000||
    typeof r.note!=='string'||r.note.length>1000||
    (r.chartSource!=null&&
     (typeof r.chartSource!=='string'||r.chartSource.length>240))||
@@ -84,13 +86,21 @@ export function cleanScalpResearch(input,now=Date.now()){
       r.directionEvaluatedAt<r.issuedAt+60000))||
    (r.netR!=null&&!Number.isFinite(r.netR)))
    throw Error('Invalid dated or ambiguous research sample');
+  // Check the schema and causal timestamps before discarding an expired row.
+  // Do not revive it, and do not discard the rest of the valid checkpoint.
+  if(now-r.issuedAt>RETENTION_MS)continue;
   const key=r.asset+':'+r.id;
   if(seen.has(key))throw Error('Duplicate research sample');
   seen.add(key);
   // Untrusted JSON cannot inject additional runtime properties into a ledger.
   // This archive is never authority to create an order or trade.
   const {asset,...sample}=r;
-  records.push({...sample,asset});
+  if(sample.archiveConflict===true){
+   // Once a frozen forecast has contradictory evidence, it remains unknown
+   // even when restored from a checkpoint without the conflicting peer.
+   records.push({...sample,asset,state:'UNKNOWN',directionObserved:'UNKNOWN',
+    directionEvaluatedAt:now>=r.issuedAt+60000?now:null,filledAt:null,netR:null,exit:null});
+  }else records.push({...sample,asset});
  }
  return {schema:1,savedAt:input.savedAt,
   records:assets.flatMap(asset=>records.filter(r=>r.asset===asset)
@@ -104,11 +114,16 @@ export function mergeScalpResearch(previous,current,now=Date.now()){
  const merged=new Map();
  for(const r of [...old.records,...fresh.records]){
   const key=r.asset+':'+r.id,p=merged.get(key);
-  if(p&&p.chartSource&&r.chartSource&&p.chartSource!==r.chartSource){
-   merged.set(key,{...r,state:'UNKNOWN',directionObserved:'UNKNOWN',
+  const changed=(field)=>p[field]!=null&&r[field]!=null&&p[field]!==r[field];
+  const conflict=p&&(p.archiveConflict===true||r.archiveConflict===true||
+   ['side','originalSide','baselineSide','chartSource','anchorTime','anchorClose'].some(changed)||
+   observed(p)&&observed(r)&&p.directionObserved!==r.directionObserved||
+   settled(p)&&settled(r)&&(p.state!==r.state||Math.abs(p.netR-r.netR)>1e-9));
+  if(conflict){
+   merged.set(key,{...r,archiveConflict:true,state:'UNKNOWN',directionObserved:'UNKNOWN',
     directionEvaluatedAt:now>=r.issuedAt+60000?now:null,
-    filledAt:null,netR:null,closedAt:now,
-    note:'تعارض مصدر السجل بعد الاستعادة؛ لا نتيجة معتمدة'});
+    filledAt:null,netR:null,exit:null,closedAt:now,
+    note:'تعارض مصدر أو توقع أو نتيجة مجمّدة بعد الاستعادة؛ لا نتيجة معتمدة'});
    continue;
   }
   if(!p||rank(r)>rank(p)||rank(r)===rank(p)&&revision(r)>=revision(p))
@@ -122,9 +137,12 @@ export function mergeScalpResearch(previous,current,now=Date.now()){
   const grade=r=>r.result==='OPEN'?0:r.result==='UNKNOWN'?1:2;
   for(const r of [...before,...after]){
    const p=early.get(r.id);
-   if(p&&(p.source!==r.source||p.side!==r.side||
+   const terminal=x=>['FAVORABLE_FIRST','ADVERSE_FIRST','NO_THRESHOLD'].includes(x.result);
+   if(p&&(p.reason==='SOURCE_OR_FROZEN_THRESHOLD_CONFLICT'||r.reason==='SOURCE_OR_FROZEN_THRESHOLD_CONFLICT'||
+     p.source!==r.source||p.side!==r.side||
      p.startPrice!==r.startPrice||p.threshold!==r.threshold||
-     (p.baselineSide??null)!==(r.baselineSide??null))){
+     (p.baselineSide??null)!==(r.baselineSide??null)||
+     terminal(p)&&terminal(r)&&p.result!==r.result)){
     early.set(r.id,{...r,result:'UNKNOWN',
      resolvedAt:now,reason:'SOURCE_OR_FROZEN_THRESHOLD_CONFLICT'});
     continue;
@@ -133,10 +151,10 @@ export function mergeScalpResearch(previous,current,now=Date.now()){
      (r.resolvedAt||r.lastQuoteAt)>=(p.resolvedAt||p.lastQuoteAt))
     early.set(r.id,r);
   }
-  return [...early.values()];
+  return [...early.values()].sort((a,b)=>a.startedAt-b.startedAt).slice(-360);
  };
  return cleanScalpResearch({schema:1,savedAt:now,
-  records:[...merged.values()],
+  records:assets.flatMap(asset=>[...merged.values()].filter(r=>r.asset===asset).sort((a,b)=>a.issuedAt-b.issuedAt).slice(-360)),
   earlyObservations:mergeLane(old.earlyObservations,fresh.earlyObservations),
   goldEarlyObservations:mergeLane(old.goldEarlyObservations,fresh.goldEarlyObservations)},now);
 }

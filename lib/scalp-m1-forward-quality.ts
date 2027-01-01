@@ -40,15 +40,27 @@ export function assessM1ForwardQuality(signal:{
     r.issuedAt>=signal.issuedAt-24*60*60000&&
     Number.isFinite(r.issuedAt)&&
     r.pattern===signal.pattern&&r.weak===signal.weak&&
-    (!chartSource||r.chartSource===chartSource)&&
+    Boolean(chartSource)&&r.chartSource===chartSource&&
     r.directionEvaluatedAt!=null&&Number.isFinite(r.directionEvaluatedAt)&&
     r.directionEvaluatedAt>=r.issuedAt+60000&&
     r.directionEvaluatedAt<=signal.issuedAt&&
     ['BUY','SELL','FLAT','UNKNOWN'].includes(String(r.directionObserved))&&
     (r.originalSide==='BUY'||r.originalSide==='SELL'||r.side==='BUY'||r.side==='SELL'))
     .sort((a,b)=>a.issuedAt-b.issuedAt);
-  const dedup=new Map<number,M1QualityRow>();
-  for(const row of eligible)if(!dedup.has(row.issuedAt))dedup.set(row.issuedAt,row);
+  const dedup=new Map<number,M1QualityRow>(),conflicts=new Set<number>();
+  for(const row of eligible){
+    const minute=Math.floor(row.issuedAt/60000);
+    if(conflicts.has(minute))continue;
+    const previous=dedup.get(minute);
+    if(previous){
+      if((previous.originalSide??previous.side)!==(row.originalSide??row.side)||
+        previous.directionObserved!==row.directionObserved){
+        dedup.delete(minute);conflicts.add(minute);
+      }
+      continue;
+    }
+    dedup.set(minute,row);
+  }
   const selected=[...dedup.values()].slice(-M1_FORWARD_QUALITY_WINDOW);
   const observed=selected.filter(r=>r.directionObserved==='BUY'||r.directionObserved==='SELL');
   const n=observed.length;

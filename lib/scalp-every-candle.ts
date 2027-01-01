@@ -394,7 +394,7 @@ export function advanceEveryM1(ledger:EveryLedger,raw:readonly M1Bar[],
   if(signal&&!history.some(x=>x.id===signal.issuedAt)){
     // On-the-fly learning uses only earlier FROZEN observed forecasts.
     // No running candle or P/L after issue can influence this decision.
-    const online=chooseOnlineM1(signal,history);
+    const online=chooseOnlineM1(signal,history,chartSource);
     // A separate forward-only historical reliability audit. It cannot
     // manufacture a trade or change the already frozen directional side.
     const forwardQuality=assessM1ForwardQuality(signal,history,chartSource);
@@ -527,7 +527,7 @@ export function readEveryM1Evidence(asset:'GOLD'|'BTC',now=Date.now()){
     t.strategyVersion===EVERY_M1_EDGE_V4||
     t.strategyVersion===EVERY_M1_EDGE_V5||
     t.strategyVersion===EVERY_M1_EDGE_V6);
-  const paired=auditPairedM1Direction(recent);
+  const paired=auditPairedM1Direction(recent,now);
   const byRegime=Object.fromEntries(['TREND','RANGE','SQUEEZE','MIXED','LOW_ACTIVITY','INVALID'].map(group=>{
     const xs=recent.filter(t=>t.marketRegime===group),
       graded=xs.filter(t=>t.directionObserved==='BUY'||t.directionObserved==='SELL');
@@ -597,7 +597,7 @@ export function observeEveryM1(raw:readonly M1Bar[],q:ScalpQuote,now:number,cost
     hist.filter(t=>t.pulseVersion===M1_FORWARD_PULSE_V1));
   const shadowExpert=auditM1ShadowExpert(hist);
   const directionHits=marked.filter(t=>t.side===t.directionObserved).length;
-  const pairedBaseline=auditPairedM1Direction(v4);
+  const pairedBaseline=auditPairedM1Direction(v4,now);
   const byRegime=Object.fromEntries(['TREND','RANGE','SQUEEZE','MIXED','LOW_ACTIVITY','INVALID'].map(group=>{
     const cohort=v4.filter(t=>t.marketRegime===group);
     const observed=cohort.filter(t=>t.directionObserved==='BUY'||t.directionObserved==='SELL');

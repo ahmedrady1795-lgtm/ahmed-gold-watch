@@ -21,6 +21,10 @@ export async function GET(){
     const ageMs=observedAt>0&&now>=observedAt?now-observedAt:null;
     const snapshotFresh=Boolean(payload?.ok===true&&ageMs!=null&&ageMs<=90000);
     const readiness=payload?.autopilot?.aiReadiness;
+    // Configured services do not disappear when Render Free intentionally
+    // pauses snapshots. Report configuration, not stale qualification.
+    const configuredCount=(process.env.ML_ENGINE_URL?.trim()?2:0)+
+      (process.env.NEURAL_ENABLED!=='0'&&process.env.NEURAL_ENGINE_URL?.trim()?1:0);
     const audit=getSniperAudit(now);
     const auditAge=audit.updatedAt>0&&now>=audit.updatedAt?now-audit.updatedAt:null;
     const auditFresh=Boolean(audit.ok&&auditAge!=null&&auditAge<=90000);
@@ -46,10 +50,13 @@ export async function GET(){
       snapshot:{fresh:snapshotFresh,ageMs,generation:snapshot.generation},
       ai:{mode:snapshotFresh?(readiness?.mode??'UNKNOWN'):'STALE',
         readyCount:snapshotFresh?Number(readiness?.readyCount||0):0,
-        configuredCount:snapshotFresh?Number(readiness?.configuredCount||0):0,
+        configuredCount,
         failures:snapshotFresh?(readiness?.activeFailures||[]):[],
-        modelsReady:snapshotFresh&&readiness?.readyCount===readiness?.configuredCount&&
-          Number(readiness?.configuredCount||0)>0,
+        models:snapshotFresh?Object.fromEntries(Object.entries(readiness?.models??{}).map(([key,value])=>{
+          const m=value as any;return [key,{ready:m?.ready===true,status:m?.status??'UNKNOWN',evidence:m?.evidence??null,collectingSamples:m?.collectingSamples??null}];
+        })):null,
+        modelsReady:snapshotFresh&&readiness?.readyCount===configuredCount&&readiness?.configuredCount===configuredCount&&
+          configuredCount>0,
         // Transport recovery and statistically validated directional edge are
         // separate conditions. These fields report 429 only, never returns URLs.
         throttles:{

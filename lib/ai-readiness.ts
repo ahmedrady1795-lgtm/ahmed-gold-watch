@@ -1,23 +1,43 @@
 import {aiRetryAt,recordAiResponse} from './ai-service-backoff';
-export type ModelReadiness={configured:boolean;serviceOk:boolean;ready:boolean;status:string;reason:string;version?:string};
+import {certifyHoldout} from './ai-model-certification';
+export type ModelHoldoutEvidence={scope:'BTC_ONLY';evaluated:number;selected:number;accuracyPct:number;pairedBaselinePct:number;liftPctPoints:number};
+export type ModelReadiness={configured:boolean;serviceOk:boolean;ready:boolean;status:string;reason:string;version?:string;evidence:ModelHoldoutEvidence|null;collectingSamples?:number|null};
+const percent=(value:number)=>Math.round(value*10000)/100;
+export function summarizeModelEvidence(metrics:any):ModelHoldoutEvidence|null{
+ const n=metrics?.n,selected=metrics?.selectiveN,a=metrics?.selectiveAccuracy,b=metrics?.pairedBaselineAccuracy;
+ if(!Number.isSafeInteger(n)||n<=0||!Number.isSafeInteger(selected)||selected<=0||selected>n||
+  typeof a!=='number'||!Number.isFinite(a)||a<0||a>1||typeof b!=='number'||!Number.isFinite(b)||b<0||b>1)return null;
+ return {scope:'BTC_ONLY',evaluated:n,selected,accuracyPct:percent(a),pairedBaselinePct:percent(b),liftPctPoints:percent(a-b)};
+}
 
+// HTTP health, model qualification and a per-horizon decision are distinct. A string such as 'false' or a missing value cannot certify a model.
+function unqualifiedStatus(value:any,configured:boolean){
+  if(!configured)return 'DISABLED';
+  const status=typeof value?.status==='string'?value.status.trim().toUpperCase():'';
+  if(status==='READY')return value?.ok===true?'SHADOW':'UNAVAILABLE';
+  return status||'UNAVAILABLE';
+}
 export function summarizeAiReadiness(ml:any,neural:any,mlConfigured=true,neuralConfigured=true){
   const horizon=(key:'oneMinute'|'fiveMinute'):ModelReadiness=>{
     const name=key==='oneMinute'?'ML M1':'ML M5';
-    const ready=Boolean(mlConfigured&&ml?.ok&&ml?.[key]?.ready);
-    return {configured:mlConfigured,serviceOk:Boolean(ml?.ok),ready,status:ready?'READY':!mlConfigured?'DISABLED':String(ml?.status||'UNAVAILABLE'),
+    const ready=mlConfigured===true&&ml?.ok===true&&ml?.[key]?.ready===true;
+    return {configured:mlConfigured,serviceOk:ml?.ok===true,ready,status:ready?'READY':unqualifiedStatus(ml,mlConfigured),
       reason:ready?'':!mlConfigured?`${name}: service not configured`:
         ml?.[key]?.reason||ml?.reason||
-        (ml?.ok?`${name}: service HTTP 200 but model ${ml?.training?'TRAINING':'OOS_UNQUALIFIED'}; never a verified signal`:
-          `${name}: independent validation not qualified`),version:ml?.version};
+        (ml?.ok===true?`${name}: service HTTP 200 but model ${ml?.training?'TRAINING':'OOS_UNQUALIFIED'}; never a verified signal`:
+          `${name}: independent validation not qualified`),version:ml?.version,evidence:mlConfigured&&ml?.ok===true?summarizeModelEvidence(
+        ml?.[key]?.metrics?.ensemble??ml?.metrics?.[key==='oneMinute'?'m1':'m5']?.ensemble):null};
   };
-  const neuralReady=Boolean(neuralConfigured&&neural?.ok&&neural?.ready);
+  const neuralReady=neuralConfigured===true&&neural?.ok===true&&neural?.ready===true;
   const models={mlM1:horizon('oneMinute'),mlM5:horizon('fiveMinute'),neural:{
-    configured:neuralConfigured,serviceOk:Boolean(neural?.ok),ready:neuralReady,
-    status:neuralReady?'READY':!neuralConfigured?'DISABLED':String(neural?.status||'UNAVAILABLE'),
+    configured:neuralConfigured,serviceOk:neural?.ok===true,ready:neuralReady,
+    status:neuralReady?'READY':unqualifiedStatus(neural,neuralConfigured),
     reason:neuralReady?'':!neuralConfigured?'Neural: service not configured':
-      neural?.reason||(neural?.ok?`Neural: collecting unqualified depth samples (${Number(neural.storedSnapshots)||0}); no trade validation`:
-        'Neural: independent validation not qualified'),version:neural?.version
+      neural?.reason||(neural?.ok===true?`Neural: collecting unqualified depth samples (${Number(neural.storedSnapshots)||0}); no trade validation`:
+        'Neural: independent validation not qualified'),version:neural?.version,
+    evidence:neuralConfigured&&neural?.ok===true?summarizeModelEvidence(neural?.metrics?.holdout??neural?.prediction?.metrics?.holdout):null,
+    collectingSamples:neuralConfigured&&neural?.ok===true&&Number.isSafeInteger(neural?.storedSnapshots??neural?.samples)&&
+      Number(neural?.storedSnapshots??neural?.samples)>=0?Number(neural?.storedSnapshots??neural?.samples):null
   } satisfies ModelReadiness};
   const reasons=Object.values(models).filter(m=>!m.ready).map(m=>m.reason);
   const configuredCount=Object.values(models).filter(m=>m.configured).length;
@@ -53,7 +73,7 @@ export function noteAiHealthyService(url:string,value:any,now=Date.now()){
 }
 
 export async function healthProbe(url:string|undefined,timeoutMs=10000){
-  if(!url)return {ok:false,status:'DISABLED',reason:'service not configured'};
+  if(!url?.trim())return {ok:false,status:'DISABLED',reason:'service not configured'};
   const key=url.trim().replace(/\/$/,'');
   if(Date.now()<aiRetryAt(key))return {ok:false,status:'RATE_LIMITED',reason:'service cooldown after HTTP 429'};
   const cached=healthCache.get(key);
@@ -80,8 +100,17 @@ export async function getAiReadiness(){
   const neuralEnabled=process.env.NEURAL_ENABLED!=='0';
   const [ml,neural]=await Promise.all([healthProbe(process.env.ML_ENGINE_URL),
     neuralEnabled?healthProbe(process.env.NEURAL_ENGINE_URL):Promise.resolve({ok:false,status:'DISABLED',reason:'Neural suspended by operator'})]);
-  return summarizeAiReadiness({...ml,
-    oneMinute:{ready:Boolean(ml?.readiness?.m1)},fiveMinute:{ready:Boolean(ml?.readiness?.m5)}
-  },{...neural,ready:Boolean(neural?.prediction?.ready),status:neural?.prediction?.status??neural?.status,reason:neural?.prediction?.reason??neural?.reason},
-    Boolean(process.env.ML_ENGINE_URL),neuralEnabled&&Boolean(process.env.NEURAL_ENGINE_URL));
+  const horizon=(key:'m1'|'m5')=>{
+    const metrics=ml?.metrics?.[key],claimed=ml?.ok===true&&ml?.readiness?.[key]===true;
+    const verdict=certifyHoldout(metrics?.ensemble,claimed);
+    return {ready:verdict.ready,metrics,reason:claimed&&!verdict.ready?verdict.reason:undefined};
+  };
+  const p=neural?.prediction,age=p?.snapshotAgeMs;
+  const claimed=neural?.ok===true&&p?.ready===true;
+  const fresh=typeof age==='number'&&Number.isFinite(age)&&age>=0&&age<=45000;
+  const verdict=certifyHoldout(p?.metrics?.holdout,claimed&&fresh);
+  return summarizeAiReadiness({...ml,oneMinute:horizon('m1'),fiveMinute:horizon('m5')},
+    {...neural,ready:verdict.ready,status:p?.status??neural?.status,
+      reason:claimed&&!verdict.ready?(!fresh?'Neural inference age invalid':verdict.reason):p?.reason??neural?.reason},
+    Boolean(process.env.ML_ENGINE_URL?.trim()),neuralEnabled&&Boolean(process.env.NEURAL_ENGINE_URL?.trim()));
 }

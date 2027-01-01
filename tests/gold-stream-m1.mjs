@@ -26,3 +26,9 @@ assert.equal(chooseGoldM1Baseline({...input,history:history.map(r=>({...r,direct
 assert.equal(chooseGoldM1Baseline({...input,history:Array(50).fill(history[0])}).side,'SELL');
 assert.equal(chooseGoldM1Baseline({...input,history:history.map((r,i)=>({...r,marketRegime:i>=35?'TREND':'RANGE'})),regime:'TREND'}).side,'SELL');
 console.log('PASS: public XAU streaming parser, strict timestamps, duplicate/expiry guards and paired GOLD M1 past-only selector');
+
+// Repeated contradictory archived rows must not manufacture a challenger.
+const conflicted=[...history,...history.map(r=>({...r,directionObserved:r.directionObserved==='BUY'?'SELL':'BUY'}))];
+assert.equal(chooseGoldM1Baseline({...input,history:conflicted}).overall.n,0);
+assert.equal(chooseGoldM1Baseline({...input,history:conflicted}).applied,false);
+console.log('PASS GOLD source paired selector excludes conflicting duplicate minutes');

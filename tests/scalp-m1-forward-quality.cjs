@@ -55,3 +55,9 @@ assert.match(source,/latestForwardQuality:/);
 const view=fs.readFileSync('components/SniperM15Panel.tsx','utf8');
 assert.match(view,/M15 · SIM \/ WATCH|showWatchGuide/);
 console.log('PASS: past-only M1 forward quality, source/time isolation, unbiased raw cohorts, independent quote gate, legacy scenario retained');
+
+const contested=assess(signal,[...make(6),{...make(6)[0],directionObserved:'SELL'}],'MT5');
+assert.equal(contested.sample,47);
+assert.equal(contested.hits,5,'contradictory archived grades exclude the full minute');
+assert.equal(assess(signal,make(48),undefined).sample,0,'unknown source cannot claim prior edge');
+console.log('PASS conflicting forward quality rows and missing source fail closed');

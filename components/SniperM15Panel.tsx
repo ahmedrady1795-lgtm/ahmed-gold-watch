@@ -1576,7 +1576,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
            </div>;
          })}
          <small>عينات تنفيذ بديلة، وليست إجمالي سيولة XAUUSD.</small>
-         {(goldPerp?.crossFlow?.researchSources??[]).map(r=>{const fresh=r.status==='LIVE'&&r.sample&&r.sample.at<=now&&now-r.sample.at<=10000;return <div key={r.source} className="qannas-flow-venue-row" title="مصدر تجريبي لا يدخل في نسبة السيولة أو القنص"><small>{r.source} · اختبار</small><b>{fresh?r.sample!.buyPct+'%':'—'}</b><b>{fresh?r.sample!.sellPct+'%':'—'}</b><small>0%</small></div>;})}
+         {(goldPerp?.crossFlow?.researchSources??[]).map(r=>{const fresh=r.status==='LIVE'&&r.sample&&r.sample.at<=now&&now-r.sample.at<=10000;return <div key={r.source} className="qannas-flow-venue-row" title={"مصدر تجريبي لا يدخل في نسبة السيولة أو القنص"+(r.error?" · "+r.error:"")+(!fresh&&Number(r.retryInSeconds)>0?" · مهلة المصدر وقت الرصد: "+r.retryInSeconds+"ث":"")}><small>{r.source}<br/>{fresh?"حديث":r.sample?"بيانات قديمة":r.error==="NO_FRESH_QUALIFIED_TRADES"?"لا صفقات حديثة":"غير متاح"}</small><b>{fresh?r.sample!.buyPct+'%':'—'}</b><b>{fresh?r.sample!.sellPct+'%':'—'}</b><small>0%</small></div>;})}
        </details>
      </div>
    </aside>}

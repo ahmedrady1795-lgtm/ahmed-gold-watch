@@ -18,13 +18,27 @@ function compare(rows:Row[]){
 }
 export function chooseGoldM1Baseline(input:{history:readonly Row[];issuedAt:number;source?:string;regime?:string;baseline:Side|null;proposed:Side}){
  const {history,issuedAt,source,regime,baseline,proposed}=input;
- const seen=new Set<number>();
+ const seen=new Map<number,Row>(),conflict=new Set<number>();
  const rows=history.filter(r=>source&&r.chartSource===source&&Number.isSafeInteger(r.id)&&r.id===r.issuedAt&&
    r.issuedAt+60000<=issuedAt&&Number.isSafeInteger(r.directionEvaluatedAt)&&
    r.directionEvaluatedAt!>=r.issuedAt+60000&&r.directionEvaluatedAt!<=issuedAt&&
    isSide(r.baselineSide)&&isSide(r.originalSide)&&isSide(r.directionObserved))
-   .sort((a,b)=>b.issuedAt-a.issuedAt).filter(r=>{if(seen.has(r.id))return false;seen.add(r.id);return true;}).slice(0,180);
- const same=compare(rows.filter(r=>r.marketRegime===regime)),all=compare(rows);
+   .sort((a,b)=>b.issuedAt-a.issuedAt);
+ for(const r of rows){
+   const m=Math.floor(r.issuedAt/60000);
+   if(conflict.has(m))continue;
+   const previous=seen.get(m);
+   if(previous){
+     if(previous.baselineSide!==r.baselineSide||previous.originalSide!==r.originalSide||
+       previous.directionObserved!==r.directionObserved||previous.marketRegime!==r.marketRegime){
+       seen.delete(m);conflict.add(m);
+     }
+     continue;
+   }
+   seen.set(m,r);
+ }
+ const unique=[...seen.values()].slice(0,180);
+ const same=compare(unique.filter(r=>r.marketRegime===regime)),all=compare(unique);
  // Prefer same-regime evidence. A global winner must not override a regime
  // in which baseline has performed worse on at least 12 observed candles.
  const qualified=regime!=='INVALID'&&regime!=='LOW_ACTIVITY'&&

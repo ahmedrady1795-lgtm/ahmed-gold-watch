@@ -1,5 +1,18 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript');
+// Isolate the sandbox ledger per test invocation. Production /tmp or /data
+// from a previous regression run must never count as this test's observations.
+const sandbox=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'qannas-btc-paper-test-'));
+const mapped=file=>typeof file==='string'&&(
+ file==='/data'||/^\/(?:tmp|data)\/scalp-every-m1(?:-btc)?-v1\.json(?:\.tmp)?$/.test(file))?
+ path.join(sandbox,file.startsWith('/data')?'data':'temp',path.basename(file)):file;
+fs.mkdirSync(path.join(sandbox,'temp'));
+const testFs={...fs,
+ existsSync:file=>fs.existsSync(mapped(file)),
+ readFileSync:(file,...args)=>fs.readFileSync(mapped(file),...args),
+ writeFileSync:(file,...args)=>fs.writeFileSync(mapped(file),...args),
+ renameSync:(from,to)=>fs.renameSync(mapped(from),mapped(to)),
+ statSync:(file,...args)=>fs.statSync(mapped(file),...args)};
 const cache=new Map();
 function load(file){
  file=path.resolve(file);if(cache.has(file))return cache.get(file);
@@ -8,7 +21,7 @@ function load(file){
    compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}
  }).outputText;
  vm.runInNewContext(js,{exports,require:id=>id.startsWith('.')?
-   load(path.resolve(path.dirname(file),id+'.ts')):require(id),
+   load(path.resolve(path.dirname(file),id+'.ts')):id==='node:fs'?testFs:require(id),
    console,Date,Math,Number,globalThis:sharedGlobals,process:{env:{}},
    setTimeout,clearTimeout},{filename:file});
  return exports;
@@ -26,7 +39,7 @@ function separateReader(){
     compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}
   }).outputText;
   vm.runInNewContext(js,{exports,require:id=>id.startsWith('.')?
-    open(path.resolve(path.dirname(file),id+'.ts')):require(id),
+    open(path.resolve(path.dirname(file),id+'.ts')):id==='node:fs'?testFs:require(id),
     console,Date,Math,Number,globalThis:globals,process:{env:{RENDER:'true'}},
     setTimeout,clearTimeout},{filename:file});
   return exports;

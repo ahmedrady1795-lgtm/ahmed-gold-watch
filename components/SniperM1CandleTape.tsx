@@ -5,7 +5,7 @@ import type {M1Bar} from '../lib/sniper-mt5-m1';
 type ForwardEvidence={
   asset:'GOLD'|'BTC';issued:number;latestIssuedAt:number|null;
   paired:{status:string;n:number;modelHits:number;baselineHits:number;
-    liftPctPoints:number|null};
+    liftPctPoints:number|null;coveredDays?:number};
   netR:number;resolved:number;storage:string;verifiedBrokerTrades:0;
 };
 export default function SniperM1CandleTape({history,now,asset}:{
@@ -40,6 +40,7 @@ export default function SniperM1CandleTape({history,now,asset}:{
        'النتائج الأمامية '+forward.paired.modelHits+'/'+forward.paired.n+
          ' مقابل '+forward.paired.baselineHits+'/'+forward.paired.n+
          ' لاتباع آخر شمعة · '+forward.paired.status+
+         (typeof forward.paired.coveredDays==='number'?' · '+forward.paired.coveredDays+' يوم رصد UTC':'')+
          ' · صافي السكالب الورقي '+forward.netR+'R من '+forward.resolved+' نتيجة':
        'لا توجد قراءة أمامية متاحة حاليًا'}
      {' '}· {forward?.storage==='VOLUME'?'تخزين دائم':

@@ -75,7 +75,8 @@ const displayEvidence=fs.readFileSync('lib/sniper-m15-display-evidence.ts','utf8
 assert.match(displayEvidence,/القراءة متعارضة · مساران مشروطان/);
 assert.match(overlay,/المسار المرجح/);
 assert.match(overlay,/M15 · EARLY PATH/);
-assert.match(overlay,/M15 · FRAME CONFLICT/);
+assert.match(overlay,/evidence\.state==='CONFLICT'\?'تعارض M15'/,
+ 'Arabic conflict label remains tied to the real conflict state');
 assert.match(overlay,/M15 · DUAL WATCH/);
 assert.match(overlay,/data-visual-state=\{evidence.state\}/);
 assert.match(overlay,/!anchored\?'#9fb4bc'/,

@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript');
-const pending=[],calls=[],e={},readiness={};
+const pending=[],calls=[],e={},readiness={},certification={};
 let now=1_000_000;
 const backoff={aiRetryAt:()=>0,recordAiResponse:()=>{}};
 const ctx=vm.createContext({Date:{now:()=>now},
@@ -7,12 +7,12 @@ const ctx=vm.createContext({Date:{now:()=>now},
  URL,AbortSignal,console,
  fetch:async u=>{calls.push(String(u));return new Promise(resolve=>pending.push(resolve));}
 });
-for(const [name,ex] of [['ai-readiness',readiness],['ai-service-warmup',e]]){
+for(const [name,ex] of [['ai-model-certification',certification],['ai-readiness',readiness],['ai-service-warmup',e]]){
  const code=ts.transpileModule(fs.readFileSync('lib/'+name+'.ts','utf8'),{
   compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}
  }).outputText;
  vm.runInContext('(function(exports,require){'+code+'\n})',ctx)(ex,
-  id=>id==='./ai-readiness'?readiness:backoff);
+  id=>id==='./ai-readiness'?readiness:id==='./ai-model-certification'?certification:backoff);
 }
 const response=status=>({status,ok:status>=200&&status<300,headers:{get:()=>null},json:async()=>({ok:true,status:'COLLECTING'}),arrayBuffer:async()=>new ArrayBuffer(0)});
 (async()=>{

@@ -23,7 +23,7 @@ export function certifyHoldout(metrics:any,providerReady:boolean):Verdict{
   const baseline=rate(metrics?.pairedBaselineAccuracy);
   const coverageConsistent=coverage!=null&&n>0&&Math.abs(coverage-selected/n)<=.025;
   let reason='';
-  if(!providerReady)reason='Provider has not qualified independent model validation';
+  if(providerReady!==true)reason='Provider has not qualified independent model validation';
   else if(n<120||selected<80||selected>n)reason='Not enough independent out-of-sample directional decisions';
   else if(accuracy==null||coverage==null||coverage<.10)reason='Holdout accuracy or trade coverage is unavailable/too low';
   else if(!coverageConsistent)reason='Holdout selective coverage and sample counts disagree';
@@ -34,14 +34,14 @@ export function certifyHoldout(metrics:any,providerReady:boolean):Verdict{
     selectiveCoverage:coverage??0,wilsonLower:Number(lower.toFixed(4))};
 }
 export function certifyMlResponse(input:any){
-  if(!input||typeof input!=='object'||!input.ok)return input;
+  if(!input||typeof input!=='object'||Array.isArray(input)||input.ok!==true)return {ok:false,status:'SHADOW',shadow:true,ready:false,side:'WAIT',reason:typeof input?.reason==='string'?input.reason:'Invalid or unavailable provider response',consensus:{side:'WAIT',ready:false,aligned:false,confidence:0}};
   let anyBlocked=false;
   const result={...input};
   for(const key of ['oneMinute','fiveMinute'] as const){
     const horizon=input[key];
     if(!horizon||typeof horizon!=='object')continue;
-    const verdict=certifyHoldout(horizon.metrics?.ensemble,Boolean(horizon.ready));
-    if(Boolean(horizon.ready)&&!verdict.ready)anyBlocked=true;
+    const verdict=certifyHoldout(horizon.metrics?.ensemble,horizon.ready===true);
+    if(horizon.ready===true&&!verdict.ready)anyBlocked=true;
     result[key]={...horizon,ready:verdict.ready,
       side:verdict.ready&&(horizon.side==='BUY'||horizon.side==='SELL')?horizon.side:'WAIT',
       certification:verdict,reason:verdict.ready?horizon.reason:verdict.reason};
@@ -58,10 +58,10 @@ export function certifyMlResponse(input:any){
   return result;
 }
 export function certifyNeuralResponse(input:any){
-  if(!input||typeof input!=='object'||!input.ok)return input;
-  const age=Number(input.snapshotAgeMs);
-  const fresh=Number.isFinite(age)&&age>=0&&age<=45000;
-  const verdict=certifyHoldout(input.metrics?.holdout,Boolean(input.ready)&&fresh);
+  if(!input||typeof input!=='object'||Array.isArray(input)||input.ok!==true)return {ok:false,status:'SHADOW',shadow:true,ready:false,side:'WAIT',reason:typeof input?.reason==='string'?input.reason:'Invalid or unavailable provider response',consensus:{side:'WAIT',ready:false,aligned:false,confidence:0}};
+  const age=input.snapshotAgeMs;
+  const fresh=typeof age==='number'&&Number.isFinite(age)&&age>=0&&age<=45000;
+  const verdict=certifyHoldout(input.metrics?.holdout,input.ready===true&&fresh);
   const reason=!fresh?'Neural inference snapshot age missing, invalid, or older than 45 seconds':verdict.reason;
   return {...input,ready:verdict.ready&&fresh,
     side:verdict.ready&&fresh&&(input.side==='BUY'||input.side==='SELL')?input.side:'WAIT',

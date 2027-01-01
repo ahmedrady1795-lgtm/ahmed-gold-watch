@@ -10,7 +10,7 @@ function load(name){
  const ex={};modules[name]=ex;
  const code=ts.transpileModule(fs.readFileSync('lib/'+name+'.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
  const fn=vm.runInContext('(function(exports,require){'+code+'\n})',ctx);
- fn(ex,id=>id==='./ai-model-certification'?{certifyMlResponse:x=>x,certifyNeuralResponse:x=>x}:load(path.basename(id)));
+ fn(ex,id=>id==='./ai-model-certification'?{...load('ai-model-certification'),certifyMlResponse:x=>x,certifyNeuralResponse:x=>x}:load(path.basename(id)));
  return ex;
 }
 const response=(status,header=null,data={ok:true})=>({status,ok:status===200,headers:{get:()=>header},json:async()=>data,arrayBuffer:async()=>new ArrayBuffer(0)});

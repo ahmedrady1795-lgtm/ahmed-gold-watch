@@ -72,3 +72,29 @@ assert.match(activePanel,/const historyFresh=actual\.length>=24&&/,
 assert.equal(goldBias(recent26.slice(-25),sessionGap(recent26.slice(-25))).side,'WAIT',
  'never invent earlier M15 bars to fill a 26-bar window');
 console.log('PASS: winter/summer boundaries, DST Sundays, scheduled vs missing trading slots');
+
+for(const [d,open,reason] of [
+ ['2026-12-24T18:44:59Z',true,'OPEN'],
+ ['2026-12-24T18:45:00Z',false,'HOLIDAY_CLOSED'],
+ ['2026-12-27T23:01:29Z',false,'HOLIDAY_CLOSED'],
+ ['2026-12-27T23:01:30Z',false,'HOLIDAY_CLOSE_ONLY'],
+ ['2026-12-27T23:05:00Z',true,'OPEN'],
+ ['2026-12-31T21:57:59Z',true,'OPEN'],
+ ['2026-12-31T21:58:00Z',false,'HOLIDAY_CLOSED'],
+ ['2027-01-01T06:00:00Z',false,'HOLIDAY_CLOSED'],
+ ['2027-01-03T23:01:30Z',false,'HOLIDAY_CLOSE_ONLY'],
+ ['2027-01-03T23:04:59Z',false,'HOLIDAY_CLOSE_ONLY'],
+ ['2027-01-03T23:05:00Z',true,'OPEN']
+]){
+ const actual=m.exports.goldMarketSession(Date.parse(d));
+ assert.equal(actual.open,open,d);assert.equal(actual.reason,reason,d);
+}
+const newYear=m.exports.goldMarketSession(Date.parse('2027-01-01T06:00:00Z'));
+assert.equal(newYear.nextFullAt,Date.parse('2027-01-03T23:05:00Z'));
+assert.match(newYear.sourceUrl,/get\.exness\.help/);
+assert.equal(m.exports.goldMarketSession(Date.parse('2027-01-04T10:00:00Z')).source,'WEEKLY_REFERENCE');
+assert.equal(sessionGap(slots('2026-12-31T21:45:00Z','2027-01-03T23:15:00Z')),false,
+ 'partial first reopened M15 slot remains a data gap, never filled');
+assert.equal(sessionGap(slots('2026-12-31T21:45:00Z','2027-01-03T23:00:00Z')),true,
+ 'only fully closed intervening slots are classified as scheduled closure');
+console.log('PASS dated Exness holiday and close-only boundaries; no imaginary reopen or future calendar extrapolation');

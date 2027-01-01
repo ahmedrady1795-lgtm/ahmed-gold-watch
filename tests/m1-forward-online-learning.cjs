@@ -12,14 +12,15 @@ function load(file){
     globalThis:{},console,Date,Math,Number,process:{env:{}}},{filename:file});
   return result;
 }
-const {chooseOnlineM1}=load('lib/scalp-m1-online-learning.ts');
+const {chooseOnlineM1:chooseSourceOnlineM1}=load('lib/scalp-m1-online-learning.ts');
+const chooseOnlineM1=(signal,rows)=>chooseSourceOnlineM1(signal,rows,'BARS_A');
 const {advanceEveryM1}=load('lib/scalp-every-candle.ts');
 const T=Date.parse('2026-11-05T14:00:00Z');
 const signal={issuedAt:T+37*60000,side:'BUY',weak:true,
  pattern:'MOMENTUM'};
 const bad=Array.from({length:36},(_,i)=>({
  issuedAt:T+i*60000,side:'BUY',originalSide:'BUY',weak:true,
- pattern:'MOMENTUM',directionObserved:'SELL',
+ pattern:'MOMENTUM',chartSource:'BARS_A',directionObserved:'SELL',
  directionEvaluatedAt:T+(i+1)*60000
 }));
 let decision=chooseOnlineM1(signal,bad);
@@ -97,10 +98,22 @@ assert.equal(late.history[0].directionObserved,'UNKNOWN',
  'a long Render sleep must never backfill historical wins');
 const source=fs.readFileSync('lib/scalp-every-candle.ts','utf8');
 assert.match(source,/gradeNextClosed\(t,raw,now,chartSource\)/);
-assert.match(source,/chooseOnlineM1\(signal,history\)/);
+assert.match(source,/chooseOnlineM1\(signal,history,chartSource\)/);
 assert.match(source,/legacyNetR/);
 assert.match(source,/directionHits/);
 const page=fs.readFileSync('app/scalp/page.tsx','utf8');
 assert.match(page,/التعلّم الحي من الشموع/);
 assert.match(page,/V6 نتائج LIMIT محسومة/);
 console.log('PASS: true forward-only frozen M1 grading, 24+12 online inversion, prior vs future isolation, source/sleep integrity, honest V4 P&L');
+
+assert.equal(chooseSourceOnlineM1(signal,bad,undefined).inverted,false);
+assert.equal(chooseSourceOnlineM1(signal,bad.map((r,i)=>i<12?{...r,chartSource:'BARS_B'}:r),'BARS_A').inverted,false,
+ 'mixed candle providers cannot fill the training/check sample');
+assert.equal(chooseSourceOnlineM1(signal,Array(36).fill(bad[0]),'BARS_A').priorGraded,1,
+ 'duplicate minutes cannot inflate training');
+assert.equal(chooseSourceOnlineM1(signal,[...bad,{...bad[0],directionObserved:'BUY'}],'BARS_A').priorGraded,35,
+ 'conflicting observations must exclude the entire minute');
+assert.equal(chooseSourceOnlineM1({...signal,marketRegime:'TREND'},bad.map(r=>({...r,marketRegime:'RANGE'})),'BARS_A').inverted,false,
+ 'market regimes do not share inversion evidence');
+assert.equal(chooseSourceOnlineM1(signal,bad,'BARS_A').version,'M1_ONLINE_SOURCE_V2');
+console.log('PASS source-specific learner, conflicting duplicate and regime guards');

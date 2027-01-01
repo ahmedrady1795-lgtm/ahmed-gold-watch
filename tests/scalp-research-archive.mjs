@@ -136,3 +136,41 @@ assert.match(checkpoint,/live\.goldEarlyObservations\.length/);
 console.log('PASS: Exness GOLD and BTC M1 frozen forward proof, independent historical cohorts, restart unknown and tamper-safe benchmarks');
 
 console.log('PASS: BTC/GOLD M1 checkpoint validation, no venue contamination, no replayed LIMITs or fabricated success, read-only archive API');
+
+// Expired rows are valid historical data, not corruption. Retention on a
+// cold boot must discard only expired rows, not the entire checkpoint.
+const age=22*86400000;
+const expired={...good,id:good.id-age,issuedAt:good.issuedAt-age,
+ directionEvaluatedAt:good.directionEvaluatedAt-age,closedAt:good.closedAt-age,
+ filledAt:good.filledAt-age,lastQuoteAt:good.lastQuoteAt-age};
+const expiredEarly={...early,id:'old-early',startedAt:early.startedAt-age,
+ expiresAt:early.expiresAt-age,lastQuoteAt:early.lastQuoteAt-age,resolvedAt:early.resolvedAt-age};
+const retention=cleanScalpResearch({...envelope([expired,good]),earlyObservations:[expiredEarly,early]},now);
+assert.equal(retention.records.length,1);
+assert.equal(retention.records[0].id,good.id);
+assert.equal(retention.earlyObservations.length,1);
+assert.throws(()=>cleanScalpResearch(envelope([{...expired,id:expired.id+1},good]),now),/Invalid/);
+const unknownRestart={...good,state:'UNKNOWN',directionObserved:'UNKNOWN',directionEvaluatedAt:now,netR:null,filledAt:null};
+assert.equal(mergeScalpResearch(old,envelope([unknownRestart]),now).records[0].netR,good.netR);
+const contradictory=mergeScalpResearch(old,envelope([{...good,directionObserved:'SELL',netR:-1,state:'STOP'}]),now);
+assert.equal(contradictory.records[0].archiveConflict,true);
+assert.equal(contradictory.records[0].netR,null);
+assert.equal(mergeScalpResearch(contradictory,old,now).records[0].netR,null,
+ 'a conflicting frozen outcome cannot be resurrected as a win by a later checkpoint');
+const conflictingSide=mergeScalpResearch(old,envelope([{...good,side:'SELL'}]),now);
+assert.equal(conflictingSide.records[0].state,'UNKNOWN');
+const sameOutcomeConflict=mergeScalpResearch(earlyPacket,{...envelope([]),
+ earlyObservations:[{...early,result:'ADVERSE_FIRST'}]},now);
+assert.equal(sameOutcomeConflict.earlyObservations[0].result,'UNKNOWN');
+assert.equal(mergeScalpResearch(sameOutcomeConflict,earlyPacket,now).earlyObservations[0].result,'UNKNOWN');
+function dense(asset,offset){
+ return Array.from({length:360},(_,i)=>{
+  const t=now-120000-(offset+i)*60000;
+  return {...good,asset,id:t,issuedAt:t,directionEvaluatedAt:t+60000,filledAt:t+1000,closedAt:t+2200,lastQuoteAt:t+2000};
+ });
+}
+const joined=mergeScalpResearch(envelope([...dense('BTC',360),...dense('GOLD',360)]),
+ envelope([...dense('BTC',0),...dense('GOLD',0)]),now);
+assert.equal(joined.records.length,720,'merge cap is applied before final validation');
+assert.equal(joined.records.filter(r=>r.asset==='BTC').length,360);
+console.log('PASS archive expiry isolation, frozen outcomes conflict quarantine and bounded full checkpoint merge');

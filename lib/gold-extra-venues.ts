@@ -30,15 +30,29 @@ export function parseExtraGoldTape(source:ExtraGoldVenue,raw:unknown,now:number)
  const buyPct=Math.round(100*buy/total);
  return {source,at,count:v.length,buyPct,sellPct:100-buyPct,spanSeconds:(at-first)/1000};
 }
-export type ExtraGoldReading={source:ExtraGoldVenue;status:'LIVE'|'STALE'|'UNAVAILABLE';sample:ExtraGoldSample|null;error:string|null;executionWeight:0};
-type Slot={source:ExtraGoldVenue;url:string;sample:ExtraGoldSample|null;pending:boolean;next:number;error:string|null};
+export type ExtraGoldReading={source:ExtraGoldVenue;status:'LIVE'|'STALE'|'UNAVAILABLE';sample:ExtraGoldSample|null;error:string|null;executionWeight:0;retryInSeconds?:number};
+type Slot={source:ExtraGoldVenue;url:string;sample:ExtraGoldSample|null;pending:boolean;next:number;error:string|null;failures:number;empty:number};
 const slots:Slot[]=[
- {source:'Gate XAU',url:'https://api.gateio.ws/api/v4/futures/usdt/trades?contract=XAU_USDT&limit=100',sample:null,pending:false,next:0,error:null},
- {source:'Bitget XAU',url:'https://api.bitget.com/api/v2/mix/market/fills?symbol=XAUUSDT&productType=USDT-FUTURES&limit=100',sample:null,pending:false,next:0,error:null}
+ {source:'Gate XAU',url:'https://api.gateio.ws/api/v4/futures/usdt/trades?contract=XAU_USDT&limit=100',sample:null,pending:false,next:0,error:null,failures:0,empty:0},
+ {source:'Bitget XAU',url:'https://api.bitget.com/api/v2/mix/market/fills?symbol=XAUUSDT&productType=USDT-FUTURES&limit=100',sample:null,pending:false,next:0,error:null,failures:0,empty:0}
 ];
-export function extraGoldReading(source:ExtraGoldVenue,sample:ExtraGoldSample|null,error:string|null,now:number):ExtraGoldReading{
- const live=sample&&sample.at<=now&&now-sample.at<=10000;
- return {source,status:live?'LIVE':sample?'STALE':'UNAVAILABLE',sample:sample&&sample.at<=now?sample:null,error,executionWeight:0};
+export function extraGoldReading(source:ExtraGoldVenue,sample:ExtraGoldSample|null,error:string|null,now:number,next=now):ExtraGoldReading{
+ const valid=sample&&sample.source===source&&Number.isSafeInteger(sample.at)&&sample.at>0&&sample.at<=now?sample:null;
+ const live=valid&&now-valid.at<=10000;
+ return {source,status:live?'LIVE':valid?'STALE':'UNAVAILABLE',sample:valid,
+   error:sample&&!valid?'INVALID_SAMPLE':error,executionWeight:0,retryInSeconds:Math.max(0,Math.ceil((next-now)/1000))};
+}
+// Separate an empty but valid tape from a transport failure. Both are
+// research-only and never gain a trading vote. A valid empty tape recovers
+// promptly on the next qualified sample, without hammering a quiet venue.
+export function extraGoldRetryMs(source:ExtraGoldVenue,kind:'EMPTY'|'TRANSPORT'|'HTTP',count:number,retryAfter:string|null,now:number):number{
+ const base=source==='Bitget XAU'?3000:5000;
+ const step=Math.max(0,Math.min(5,Math.floor(count)-1));
+ if(kind==='EMPTY')return Math.min(15000,base*2**step);
+ if(kind==='TRANSPORT')return Math.min(60000,5000*2**step);
+ const raw=(retryAfter??'').trim();
+ const specified=/^\d+(?:\.\d+)?$/.test(raw)?Number(raw)*1000:Date.parse(raw)-now;
+ return Math.max(60000,Number.isFinite(specified)?specified:0);
 }
 async function refresh(s:Slot,now:number){
  if(s.pending||now<s.next)return;
@@ -46,21 +60,32 @@ async function refresh(s:Slot,now:number){
  try{
    const r=await fetch(s.url,{cache:'no-store',signal:AbortSignal.timeout(4500),headers:{Accept:'application/json','X-Gate-Size-Decimal':'1'}});
    if(!r.ok){
-     const delay=Number(r.headers.get('retry-after'));
-     s.next=Date.now()+Math.max(60000,Number.isFinite(delay)&&delay>0?delay*1000:0);
-     throw Error('HTTP_'+r.status);
+     s.failures++;s.empty=0;s.error='HTTP_'+r.status;
+     const done=Date.now();
+     s.next=done+extraGoldRetryMs(s.source,'HTTP',s.failures,r.headers.get('retry-after'),done);
+     return;
    }
-   const raw=await r.json(),sample=parseExtraGoldTape(s.source,raw,Date.now());
-   if(sample){if(!s.sample||sample.at>=s.sample.at)s.sample=sample;s.error=null;}
-   else{s.error='NO_FRESH_QUALIFIED_TRADES';if(!Array.isArray(raw)&&raw?.code!=='00000')s.next=Date.now()+60000;}
- }catch(e){s.error=e instanceof Error?e.message:'FETCH_FAILED';s.next=Math.max(s.next,Date.now()+5000);}
- finally{s.pending=false;}
+   const raw=await r.json(),done=Date.now();
+   const validEnvelope=s.source==='Gate XAU'?Array.isArray(raw):raw?.code==='00000'&&Array.isArray(raw.data);
+   if(!validEnvelope){s.failures++;s.empty=0;s.error='INVALID_RESPONSE';s.next=done+extraGoldRetryMs(s.source,'HTTP',s.failures,null,done);return;}
+   const sample=parseExtraGoldTape(s.source,raw,done);
+   if(sample&&(!s.sample||sample.at>=s.sample.at)){
+     s.sample=sample;s.error=null;s.failures=0;s.empty=0;
+     s.next=done+(s.source==='Bitget XAU'?3000:5000);
+   }else{
+     s.failures=0;s.empty++;s.error=sample?'OUT_OF_ORDER_SAMPLE':'NO_FRESH_QUALIFIED_TRADES';
+     s.next=done+extraGoldRetryMs(s.source,'EMPTY',s.empty,null,done);
+   }
+ }catch(e){
+   s.failures++;s.empty=0;s.error=e instanceof Error&&(e.name==='TimeoutError'||e.name==='AbortError')?'TRANSPORT_TIMEOUT':'TRANSPORT_FAILED';
+   s.next=Date.now()+extraGoldRetryMs(s.source,'TRANSPORT',s.failures,null,Date.now());
+ }finally{s.pending=false;}
 }
 // Candidate polling is independent: never block the working venue response.
 let lastLog=0;
 export function sampleExtraGoldVenues(now:number){
  for(const s of slots)void refresh(s,now);
- const rows=slots.map(s=>extraGoldReading(s.source,s.sample,s.error,now));
+ const rows=slots.map(s=>extraGoldReading(s.source,s.sample,s.error,now,s.next));
  if(now-lastLog>=30000){lastLog=now;console.info('[GOLD-EXTRA-VENUES]',JSON.stringify(rows));}
  return rows;
 }

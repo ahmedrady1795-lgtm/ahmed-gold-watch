@@ -40,7 +40,7 @@ function load(name){
  assert.match(result.models.mlM1.reason,/unqualified/i);
  assert.match(result.models.neural.reason,/2/);
  assert.equal(readiness.noteAiHealthyService('https://ml.test',{
-  ok:true,status:'READY',readiness:{m1:true,m5:false}},now),true);
+  ok:true,status:'READY',readiness:{m1:true,m5:false},metrics:{m1:{ensemble:{n:400,selectiveN:250,selectiveAccuracy:.64,selectiveCoverage:.625,pairedBaselineAccuracy:.5}}}},now),true);
  const partial=await readiness.getAiReadiness();
  assert.equal(partial.models.mlM1.ready,true,
   'only explicit independent readiness can promote model');

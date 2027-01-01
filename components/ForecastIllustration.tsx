@@ -93,7 +93,8 @@ function LegacyForecastIllustration({data,now,snapshotAt,goldLive,btcLive,assetV
     const timer=setInterval(()=>{void load();},6000);
     return()=>{closed=true;abort.abort();clearInterval(timer);};
   },[asset]);
-  const goldClosed=asset==='GOLD'&&!goldMarketSession(now).open;
+  const goldSession=goldMarketSession(now);
+  const goldClosed=asset==='GOLD'&&!goldSession.open;
   const x=asset==='GOLD'?data?.gold:data?.bitcoin;
   const providerTransition=asset==='BTC'&&Boolean(x?.providerTransition);
   const journal=journals?.[asset]??null;
@@ -413,7 +414,14 @@ function LegacyForecastIllustration({data,now,snapshotAt,goldLive,btcLive,assetV
   });
   const nextDirection=nextCandle?.side==='BUY'?'صعود':
     nextCandle?.side==='SELL'?'هبوط':'انتظار';
-  const analysisMode=String(data?.autopilot?.aiReadiness?.mode||'TECHNICAL_ONLY');
+  const externalAi=data?.autopilot?.aiReadiness;
+  const analysisMode=String(externalAi?.mode||'TECHNICAL_ONLY');
+  const externalSummary=externalAi?Object.entries(externalAi.models??{}).map(([name,value])=>{
+    const m=value as any,e=m?.evidence;
+    return name+': '+String(m?.status||'UNKNOWN')+(e?.scope==='BTC_ONLY'?
+      ' · '+e.selected+'/'+e.evaluated+' · '+e.accuracyPct+'% مقابل '+e.pairedBaselinePct+'% مرجع':
+      Number.isSafeInteger(m?.collectingSamples)?' · '+m.collectingSamples+' لقطة، بلا اعتماد':'');
+  }).join(' | '):'';
   const nextModelState=nextStudy.status==='VALIDATED'?'اختبار اتجاه خارج العينة ناجح':
     nextStudy.status==='TECHNICAL_ONLY'?'تحليل فني · أفضلية غير مثبتة':
     'غير متاح · '+nextStudy.reason;
@@ -603,7 +611,10 @@ function LegacyForecastIllustration({data,now,snapshotAt,goldLive,btcLive,assetV
   const ageMin=m.historyAge==null?null:Math.ceil(m.historyAge/60000);
   // Distinguish a genuinely stale source from a neutral/conflicted model.
   // Losing a directional bias does not mean that gold stopped streaming.
-  const feedProblem=goldClosed?'سوق الذهب مغلق · آخر إغلاق محفوظ':
+  const feedProblem=goldClosed?'سوق الذهب مغلق · آخر إغلاق محفوظ'+
+    (goldSession.source==='EXNESS_DATED_XAU'&&goldSession.nextFullAt?
+      ' · '+(goldSession.reason==='HOLIDAY_CLOSE_ONLY'?'إغلاق فقط':'عطلة')+
+      ' · عودة الجلسة حسب Exness '+new Date(goldSession.nextFullAt).toLocaleString('en-GB',{timeZone:'Asia/Dubai',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})+' الإمارات (قد تتغير)':''):
     !m.historyFresh?'الشموع متأخرة · آخر إغلاق فقط':
     !sn.view.priceFresh?'السعر متأخر · لا إشارة حية':
     !m.observationFresh?'تحديث القراءة متأخر · مراقبة فقط':null;
@@ -1309,8 +1320,9 @@ function LegacyForecastIllustration({data,now,snapshotAt,goldLive,btcLive,assetV
             </span>
             <span className="sniper-live-next-ai">
               <b>{nextStudy.status==='UNAVAILABLE'?'تحليل الاستراتيجيات متوقف':'محرك الاستراتيجيات يعمل'}</b>
-              <small>{analysisMode==='TECHNICAL_ONLY'?'TradingView-style · ML/Neural غير متصلين':
-                'اختيار فني مستقل · خدمات AI: '+analysisMode}</small>
+              <small title={externalSummary}>{analysisMode==='TECHNICAL_ONLY'?'تحليل فني مستقل · ML/Neural غير متصلين':
+                asset==='GOLD'?'تحليل الذهب محلي · ML/Neural للبيتكوين فقط':
+                'ML/Neural BTC · '+Number(externalAi?.readyCount||0)+'/'+Number(externalAi?.configuredCount||0)+' نماذج مؤهلة'}</small>
               <small>{nextModelState}{nextStudy.holdout&&nextStudy.holdout.n>=30?
                 ' · '+nextStudy.holdout.n+' اختبار خارج العينة · '+nextStudy.holdout.accuracyPct+'٪ مقابل '+
                 nextStudy.holdout.baselinePct+'٪ مرجع':

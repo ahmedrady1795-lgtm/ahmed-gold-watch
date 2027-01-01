@@ -30,6 +30,8 @@ RUN node tests/sniper-m15-focus-watch.cjs && node tests/sniper-market-structure.
 RUN node tests/sniper-live-opportunity.cjs && node tests/sniper-movement-proof.cjs && node tests/sniper-m5-candle-lean.cjs && node tests/sniper-early-setup.cjs
 RUN node tests/spot-radar.cjs && node tests/spot-accumulation.cjs && node tests/binance-cooldown.cjs
 RUN node tests/ai-transport-regression.cjs && node tests/neural-request-budget.cjs && node tests/sniper-health.cjs
+# Source outages, malformed AI flags and stale free-tier readiness are release regressions.
+RUN node tests/gold-extra-venues.cjs && node --experimental-strip-types tests/gold-extra-venue-recovery.mjs && node --experimental-strip-types tests/ai-certification-strict.mjs && node --experimental-strip-types tests/sniper-health-config.mjs
 RUN node --experimental-strip-types tests/mt5-btc-demo-plan.mjs
 RUN node --experimental-strip-types tests/spot-forward-audit.mjs
 # Nonblocking upstream probes distinguish API outages from algorithm bugs.
