@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),ts=require('typescript');
+require.extensions['.ts']=(m,p)=>m._compile(ts.transpileModule(fs.readFileSync(p,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,p);
+const {parseClevelandInflation:p,compareInflationEstimate:c}=require('../lib/news-forecast-sources.ts');
+const t=Date.parse('2027-01-01T12:00:00Z');
+const fixture='<table><caption>Inflation, month-over-month percent change</caption><thead><tr><th>Month</th><th>CPI</th><th>Core CPI</th><th>PCE</th><th>Core PCE</th><th>Updated</th></tr></thead><tbody><tr><td>December 2026</td><td>0.00</td><td>0.24</td><td></td><td>0.28</td><td>12/31</td></tr></tbody></table>';
+const rows=p(fixture,t);
+assert.equal(rows.length,1);assert.equal(rows[0].cpi,0);assert.equal(rows[0].pce,null);assert.equal(rows[0].updatedDate,'2026-12-31');
+const e={name:'Core CPI MoM 2026-12',time:t+15*60000,forecast:'0.3%',actual:''};
+assert.equal(c(e,rows,t).side,'UP');assert.equal(c({...e,forecast:'0.1%'},rows,t).side,'DOWN');assert.equal(c({...e,forecast:'0.24%'},rows,t).side,'WAIT');
+assert.equal(c({...e,name:'Core CPI MoM'},rows,t),null);assert.equal(c({...e,name:'Core CPI YoY 2026-12'},rows,t),null);assert.equal(c({...e,name:'Core CPI MoM 2026-11'},rows,t),null);
+assert.equal(c({...e,forecast:'0.3'},rows,t),null);assert.equal(c(e,rows,t-1),null);assert.equal(c({...e,actual:'0.2%'},rows,t),null);assert.equal(c(e,rows,e.time),null);
+assert.equal(c(e,[{...rows[0],updatedDate:'2026-12-01'}],t),null);
+assert.equal(p(fixture.replace('<th>Month</th>','<th>Day</th>'),t).length,0);
+assert.equal(p(fixture.replace('0.24','missing'),t).length,0);
+console.log('PASS direct source schema, zero versus missing value, timestamp, explicit period/unit, stale and future rejection');

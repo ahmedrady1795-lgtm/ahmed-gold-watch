@@ -413,6 +413,8 @@ export default function Home(){
   const observedGoldAt=sourceTimestamp(goldTick?.sourceTime);
   const goldReference:ReferencePrice|null=goldTick?.ok&&typeof goldTick.price==='number'&&Number.isFinite(goldTick.price)&&goldTick.price>0&&observedGoldAt!=null&&observedGoldAt<=now+2000?
     {price:goldTick.price,at:observedGoldAt,source:String(goldTick.source||'Gold reference')}:null;
+  const newsGold=chartData?.gold?.chartCandles?.length?chartData.gold:aiData?.gold;
+  const newsBtc=chartData?.bitcoin?.chartCandles?.length?chartData.bitcoin:aiData?.bitcoin;
   return <main className="shell modern-workspace compact-sniper qannas-terminal">
     <a className="skip-link" href="#market-forecast">انتقل إلى خريطة الحركة</a>
     <header className="sniper-home-head">
@@ -443,10 +445,13 @@ export default function Home(){
           A major scheduled US release must not hide behind nested drawers. */}
       <section id="market-news" className="sniper-home-news" aria-label="أخبار السوق">
         <NewsCommandCenter now={now}
-           goldCandles={chartData?.gold?.chartCandles??aiData?.gold?.chartCandles??[]}
-           goldM5={chartData?.gold?.chartHigherFrames?.m5??aiData?.gold?.chartHigherFrames?.m5??[]}
-           goldSource={String(chartData?.gold?.candleSource??aiData?.gold?.candleSource??'')}
-           goldProviderTransition={Boolean(chartData?.gold?.providerTransition)}/>
+           goldCandles={newsGold?.chartCandles??[]}
+           goldM5={newsGold?.chartHigherFrames?.m5??[]}
+           goldSource={String(newsGold?.candleSource??'')}
+           goldProviderTransition={Boolean(newsGold?.providerTransition)}
+           btcCandles={newsBtc?.chartCandles??[]}
+           btcSource={String(newsBtc?.candleSource??'')}
+           btcProviderTransition={Boolean(newsBtc?.providerTransition)}/>
       </section>
       <AICommandCenter assetView="ALL" data={aiData} chartData={chartData} error={aiError} now={now} goldLive={(chartData?.gold?.candleSource==='Deriv · XAUUSD')===(goldTick?.source==='Deriv · XAUUSD')?goldTick:null}
         btcLive={chartBtcQuote}/>
