@@ -140,7 +140,7 @@ assert.equal(meter({...meterFlow,tradeDeltaPct:101},null,meterNow,true).delta,nu
 assert.equal(meter(null,{...meterFlow,source:'Kraken PAXG/USD proxy'},meterNow,true).source,'Kraken PAXG');
 assert.equal(meter({...meterFlow,crossFlow:{consensus:'CONFLICT',actionable:false,venues:[
  {source:'Bybit XAUUSDT perpetual',asOf:meterNow-2000},{source:'Binance XAUUSDT perpetual',asOf:meterNow-2000}]}},null,meterNow,true).state,'CONFLICT');
-assert.match(panel,/gold-meter-battery/);
+assert.match(panel,/<GoldPulse data=\{displayedGold\}/);
 console.log('PASS live signed gold execution battery, stale/missing distinction, source attribution and conflict');
 
 assert.equal(meter({...meterFlow,tradeDeltaPct:-58,absorptionWatch:'BUY',priceChangeBps:1.5},null,meterNow,true).dynamic,'امتصاص بيع محتمل ↑');

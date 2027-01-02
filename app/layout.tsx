@@ -13,6 +13,8 @@ import "./qannas-2026.css";
 import "./qannas-scenario-2026.css";
 import "./qannas-chart-focus.css";
 import "./qannas-terminal-2027.css";
+import "./market-instruments.css";
+import "./chart-explorer.css";
 
 export const metadata: Metadata = {
   title: "القناص | Qannas Trading Terminal",

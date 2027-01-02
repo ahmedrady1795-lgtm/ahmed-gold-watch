@@ -1,6 +1,6 @@
 import type {NewsIntelligence} from './news-intelligence';
 export type SentimentReading={asset:'GOLD'|'BTC';kind:'VIX_DAILY'|'CRYPTO_FEAR_GREED';
- value:number|null;asOf:number|null;source:string;available:boolean};
+ history?:{at:number;value:number}[];classification?:string;value:number|null;asOf:number|null;source:string;available:boolean};
 export type SniperMarketContext={newsSide:'BUY'|'SELL'|'WAIT';newsRisk:number;
  stress:boolean;reason:string;asOf:number};
 /** Context changes the quality ranking, never fabricates an entry or vetoes analysis. */

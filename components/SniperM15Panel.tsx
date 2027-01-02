@@ -1,5 +1,8 @@
 'use client';
 
+import ChartExplorer from './ChartExplorer';
+import {chartEMA,averagePath,type ChartWindow} from '../lib/chart-explorer';
+import {MarketMood,GoldPulse,BitcoinPulse} from './MarketInstruments';
 import {rangeLens} from '../lib/range-lens';
 import {validBtcOpeningCall} from '../lib/btc-opening-memory';
 import {validOpeningCall,openingWindowMs,type GoldOpeningCall} from '../lib/gold-opening-call';
@@ -108,7 +111,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
    if(!el||typeof ResizeObserver==='undefined')return;
    const media=window.matchMedia('(min-width: 1000px)');
    const measure=()=>{
-     const next=qannasChartGeometry(media.matches,el.clientWidth,el.clientHeight);
+     const next=qannasChartGeometry(media.matches||el.clientWidth>=650,el.clientWidth,el.clientHeight);
      setChartGeometry(old=>old.W===next.W&&old.H===next.H&&old.split===next.split?old:next);
    };
    const observer=new ResizeObserver(measure);
@@ -122,7 +125,8 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
  const [showExtra,setShowExtra]=useState(false);
   const [showIctH4,setShowIctH4]=useState(false);
  const [showHistoricalExtension,setShowHistoricalExtension]=useState(false);
- const [focusView,setFocusView]=useState(true);
+ const [windowSize,setWindowSize]=useState<ChartWindow>(48);
+ const [showAverages,setShowAverages]=useState(true);
  const [liveRadar,setLiveRadar]=useState<RadarView|null>(null);
  const onRadarView=useCallback((v:RadarView|null)=>setLiveRadar(v),[]);
  // Keep real pre-move observations without a standalone radar panel.
@@ -412,7 +416,8 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
    return [...new Map<number,{time:number;open:number;high:number;low:number;close:number}>(
      bars.map((b:any)=>[b.time,b] as const)).values()].sort((a,b)=>a.time-b.time);
  },[x?.chartHigherFrames?.m5,closeBoundary]);
- const trueHistory=realM5.slice(focusView?-48:-144);
+ const trueHistory=realM5.slice(-windowSize);
+ const averages=useMemo(()=>[chartEMA(realM5,9),chartEMA(realM5,21)],[realM5]);
  const [lensPeriod,setLensPeriod]=useState(12);
  const [lensVisible,setLensVisible]=useState(true);
  const lens=useMemo(()=>rangeLens(realM5,lensPeriod),[realM5,lensPeriod]);
@@ -1405,7 +1410,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
      <line x1={xpos} x2={xpos} y1={py(high)} y2={py(low)}
        stroke={color} strokeWidth="1.05"/>
      <rect x={xpos-width/2} y={top} width={width} height={height}
-       fill={color} stroke={color} strokeWidth=".35"/>
+       fill={color} stroke={color} strokeWidth=".35" rx={Math.min(1.2,width*.16)}/>
    </g>;
  };
  const direction=chartSide==='BUY'?'↗ صعود':chartSide==='SELL'?'↘ هبوط':'↔ انتظار';
@@ -1572,16 +1577,13 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
        aria-pressed={showLiquidity} onClick={()=>setShowLiquidity(v=>!v)}
        title="مناطق سيولة القمم والقيعان، الطلب والعرض والارتداد أو الرفض بعد إغلاق M15">
        {showLiquidity?'المناطق ✓':'المناطق'}</button>
+     <a className="mi-jump" href="#market-instruments">المزاج والسيولة ↓</a>
    </header>
    
    <div className="sniper-hunter-workbench" style={{display:"block"}}>
      
      <div className="sniper-hunter-center" style={{width:"100%",maxWidth:"none"}}>
    <div className="sniper-m15-view-controls" aria-label="عرض سيناريو القناص">
-     <button type="button" className="sniper-m15-focus-toggle"
-       aria-pressed={focusView} onClick={()=>setFocusView(v=>!v)}
-       title="تكبير الشموع الحقيقية ومسار السعر المشروط">
-       {focusView?'سياق كامل':'تكبير الحركة القريبة'}</button>
      <button type="button" className="sniper-m15-extra-toggle"
        aria-pressed={showExtra} onClick={()=>setShowExtra(v=>!v)}
        title="عرض أو إخفاء التفاصيل الفنية الثانوية">
@@ -1597,6 +1599,9 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
    <div className="qannas-chart-stage">
    {showIctH4&&<IctH4Chart hours={x?.chartHigherFrames?.h1} now={now} asset={asset} source={x?.candleSource} decision={ictDecision}/>}
     {/* Compact signal status is printed INSIDE real M5 SVG, not a giant paragraph. */}
+   <ChartExplorer asset={asset} bars={trueHistory} available={realM5.length} geometry={chartGeometry}
+     stride={actualStride} lo={lo} hi={hi} windowSize={windowSize} setSize={setWindowSize}
+     showAverages={showAverages} toggleAverages={()=>setShowAverages(v=>!v)} averagesReady={averages[1].at(-1)!=null}>
    <div className="sniper-m15-chart-box" id="sniper-performance" ref={chartBox}
      data-clean={!showExtra} data-chart-layout={W>600?'desktop':'compact'}>
      <svg viewBox={'0 0 '+W+' '+H} role="img" aria-label={
@@ -1613,6 +1618,9 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
          </clipPath>
        </defs>
        <rect width={W} height={H} fill="#050b13"/>
+       <rect x={split} y={plotTop} width={end-split} height={plotBottom-plotTop} fill="#223b59" opacity=".29"/>
+       {!projected.ready&&<line x1={split} x2={split} y1={plotTop} y2={plotBottom}
+         stroke="#486581" strokeDasharray="5 5"/>}
        {grid.map((v,i)=><line key={'grid'+i}
          x1={left} x2={end} y1={py(v)} y2={py(v)}
          stroke="#193549" strokeDasharray="2 8" strokeWidth=".7"/>)}
@@ -1747,6 +1755,10 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
              x2={split-5} y1={py(level)} y2={py(level)}
              stroke={i?'#65e7d0':'#ffcc74'} strokeWidth="1.6" strokeDasharray="6 4"/>)}
          </g>}
+         {showAverages&&averages.map((values,i)=><path key={i} data-ema={i?'21':'9'}
+           d={averagePath(values,trueHistory.length,left,actualStride,py)}
+           stroke={i?'#b4a0ff':'#ffc766'} vectorEffect="non-scaling-stroke" strokeWidth="1.5"
+           opacity=".93" strokeLinejoin="round" fill="none" pointerEvents="none"/>)}
          {trueHistory.map((b,i)=>candle(b.open,b.high,b.low,b.close,
            left+(i+.5)*actualStride,realCandleWidth,'real'+b.time))}
          {/* Keep real candles intact; mark missing time explicitly rather than implying continuous prices. */}
@@ -1985,16 +1997,17 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
        })()}
        {!projected.ready&&!showWatchGuide&&<g className="sniper-m15-empty-reason">
          <text x={(split+end)/2} y={plotTop+66} fill="#d6bd8f"
-           fontSize="9" textAnchor="middle" direction="rtl">
-           {detached?'السعر الحي ابتعد عن التوقع المحفوظ':
+           fontSize="12" textAnchor="middle" direction="rtl">
+           {!marketOpen?'السوق مغلق':detached?'ابتعد السعر':
              blockedKey===candleKey?'السيناريو مُبطل':
-             safeSide==='WAIT'?'نطاق سعري · راقب الكسر بعد الإغلاق':'انتظار سيناريو صالح'}</text>
-         <text x={(split+end)/2} y={plotTop+83} fill="#9baaba"
-           fontSize="8.3" textAnchor="middle" direction="rtl">
-           {detached?'الشموع المتوقعة لم تتغير · انتظار إغلاق M15':
+             safeSide==='WAIT'?'راقب الإغلاق':'انتظار سيناريو'}</text>
+         <text x={(split+end)/2} y={plotTop+86} fill="#a9bbce"
+           fontSize="11.5" textAnchor="middle" direction="rtl">
+           {!marketOpen?'آخر جلسة':detached?'انتظار إغلاق M15':
               freshObservation&&conditionalRange.valid?
-              'فوق '+n(conditionalRange.upper)+' | تحت '+n(conditionalRange.lower):
-              freshObservation?'لا توجد إشارة مؤكدة':'بانتظار تحديث بيانات السوق'}</text>
+              <><tspan x={(split+end)/2}>{'فوق '+n(conditionalRange.upper)}</tspan>
+               <tspan x={(split+end)/2} dy="17">{'تحت '+n(conditionalRange.lower)}</tspan></>:
+              freshObservation?'لا تأكيد بعد':'بانتظار البيانات'}</text>
          <title>{lifecycle}</title>
        </g>}
        {projected.ready&&showExtra&&shownBars.length>0&&<g className="sniper-m15-first-audit">
@@ -2177,7 +2190,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
          {projected.ready?'M15 · PATH':detached&&visualAlignment?
            'انفصل المسار · '+n(visualAlignment.difference):sessionDataShort?
            'M15 · '+consecutiveM15+'/24':
-           historicalOnly?'M15 · HISTORY':showWatchGuide?'M15 · WATCH':trueHistory.length===0?'M15 · NO DATA':'M15 · LIVE'}
+           historicalOnly||!marketOpen?'M15 · HISTORY':showWatchGuide?'M15 · WATCH':trueHistory.length===0?'M15 · NO DATA':freshObservation?'M15 · LIVE':'M15 · WAIT'}
          <title>{sessionDataShort?
            'آخر '+consecutiveM15+' من 24 إغلاق M15 متصل متاح؛ بيانات السيناريو المعتمد غير مكتملة بعد الجلسة، ولا يعني اكتمالها وجود صفقة':
            projected.ready?'مسار تحليلي مشروط محفوظ':
@@ -2185,6 +2198,12 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
        </text>
        {showExtra&&<text className="sniper-m15-extra-caption" x={split+5} y={plotTop+18} fill="#a5a9ad" fontSize="8.4"
          textAnchor="start" direction="rtl" opacity="0"><title>{projected.ready?'مسار مشروط دون شموع مستقبلية؛ التوقع الأصلي محفوظ للتقييم فقط':showWatchGuide?'مساران مشروطان من M15 مغلق · ليست شموع مستقبلية':'شموع فعلية متصلة · لا توجد شموع توقع معتمدة الآن'}</title></text>}
+       {trueHistory.map((b,i)=>{
+         const step=Math.max(1,Math.ceil(trueHistory.length/Math.max(3,Math.floor((split-left)/95))));
+         const x=left+(i+.5)*actualStride;
+         return i%step===0&&x>left+63&&x<split-53&&<text key={'time-'+b.time} x={x} y={H-17}
+           fill="#889fb5" fontSize="11" textAnchor="middle" direction="ltr">{h(b.time)}</text>;
+       })}
        {latestClosed&&<text x={left+2} y={H-17} fill="#93a4b3" fontSize="11"
          textAnchor="start" direction="ltr">{h(trueHistory[0]?.time??latestClosed.time)}</text>}
        {latestClosed&&<text x={split} y={H-17} fill="#bacbd7" fontSize="11" textAnchor="middle" direction="ltr">{h(formingVisible&&forming?forming.time:latestClosed.time)}</text>}
@@ -2195,23 +2214,11 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
      </svg>
 
    </div>
+   </ChartExplorer>
      <small className="sniper-chart-source-note">
        شموع M5 فعلية · {String(x?.candleSource||'المصدر غير متاح')}
      </small>
-   </div>
-   <div className="qannas-chart-rail" aria-label="لوحة مراقبة السوق">
-     <section className="qannas-quote-card">
-       <div className="qannas-quote-heading">
-         <span dir="ltr">{asset==='GOLD'?'XAU/USD':'BTC/USD'}</span>
-         <span className="qannas-source-badge" data-state={!marketOpen?'CLOSED':freshObservation?'FRESH':'HISTORY'}>
-           {!marketOpen?'السوق مغلق':freshObservation?'مصدر حديث':'مراجعة / غير حديث'}
-         </span>
-       </div>
-       <small>{freshObservation&&forming?'سعر الرسم الجاري':'سعر الرسم · آخر إغلاق M5'}</small>
-       <strong dir="ltr">{n(freshObservation&&forming?forming.close:latestClosed?.close)}</strong>
-       <small>{latestClosed? 'آخر إغلاق '+h(latestClosed.time+300000)+' الإمارات · ':''}{String(x?.candleSource||'المصدر غير متاح')}</small>
-       <div className="qannas-rail-separator">السعر المرجعي اللحظي أعلى الصفحة</div>
-     </section>
+     <div className="mi-chart-tools">
      <section className="range-lens" aria-label="رادار الاختراق">
        <header>رادار الاختراق <button type="button" aria-pressed={lensVisible} onClick={()=>setLensVisible(v=>!v)}>خطوط الشارت</button></header>
        <div className="lens-tabs">{[12,24,36].map((p,i)=><button type="button" key={p}
@@ -2225,20 +2232,29 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
      </section>
      <MarketQualityBrain now={now} marketOpen={marketOpen} historical={historicalOnly||providerTransition}
        m1={x?.chartCandles} m5={x?.chartHigherFrames?.m5} m15={x?.chartHigherFrames?.m15}/>
+
+     </div>
+   </div>
+   <div id="market-instruments" className="qannas-chart-rail" aria-label="لوحة مراقبة السوق">
+     <section className="qannas-quote-card">
+       <div className="qannas-quote-heading">
+         <span dir="ltr">{asset==='GOLD'?'XAU/USD':'BTC/USD'}</span>
+         <span className="qannas-source-badge" data-state={!marketOpen?'CLOSED':freshObservation?'FRESH':'HISTORY'}>
+           {!marketOpen?'السوق مغلق':freshObservation?'مصدر حديث':'مراجعة / غير حديث'}
+         </span>
+       </div>
+       <small>{freshObservation&&forming?'سعر الرسم الجاري':'سعر الرسم · آخر إغلاق M5'}</small>
+       <strong dir="ltr">{n(freshObservation&&forming?forming.close:latestClosed?.close)}</strong>
+       <small>{latestClosed? 'آخر إغلاق '+h(latestClosed.time+300000)+' الإمارات · ':''}{String(x?.candleSource||'المصدر غير متاح')}</small>
+
+     </section>
+     <MarketMood now={now} asset={asset} current={contextPacket?.asset===asset?contextPacket.sentiment:undefined}/>
    <div className="qannas-market-strip">
-   {asset==='GOLD'&&<aside className="qannas-meter-card"
+   {asset==='BTC'&&<BitcoinPulse flow={providerTransition?null:btcCrossFresh}/>}
+   {asset==='GOLD'&&<aside className="qannas-meter-card mi-card mi-flow"
      data-gold-proxy-status={goldProxyReadout?.status} data-gold-perp-status={goldPerpReadout?.status}
      data-meter-state={displayedGold.state} data-qannas-liquidity-state={liquidityReadout.state} title={displayedGold.detail}>
-     <div className="gold-liquidity-meter qannas-compact-flow" data-meter-state={displayedGold.state}>
-       <div className="qannas-flow-head"><b className="gold-meter-label">السيولة</b><small title="عدد مصادر التنفيذ الحديثة من المصادر الموصولة">{displayedGold.liveSources}/{GOLD_LIQUIDITY_SOURCE_COUNT} · {displayedGold.ageSeconds!=null?displayedGold.ageSeconds+'ث':'—'}{displayedGold.displayStatus==='LAST'?' · آخر قراءة':displayedGold.state==='CONFLICT'?' · ⚠':displayedGold.liveSources===1?' · جزئي':displayedGold.liveSources>1?' · LIVE':''}</small></div>
-       <div className="qannas-flow-numbers" data-stale={displayedGold.displayStatus==='LAST'}>
-         <b>شراء {displayedGold.buyPct!=null?displayedGold.buyPct+'%':'—'}</b>
-         <b>بيع {displayedGold.sellPct!=null?displayedGold.sellPct+'%':'—'}</b>
-       </div>
-       <div className="gold-meter-battery" aria-label="نسب التنفيذ الموزونة؛ ليست كامل سيولة الذهب"
-         style={{display:'block',height:8,borderRadius:5,overflow:'hidden',
-           background:displayedGold.buyPct!=null?
-             'linear-gradient(to right,'+(displayedGold.displayStatus==='LAST'?'#728691':'#62e6b0')+' 0%,'+(displayedGold.displayStatus==='LAST'?'#728691':'#62e6b0')+' '+displayedGold.buyPct+'%,'+(displayedGold.displayStatus==='LAST'?'#475761':'#fa92a4')+' '+displayedGold.buyPct+'%,'+(displayedGold.displayStatus==='LAST'?'#475761':'#fa92a4')+' 100%)':'#293745'}}/>
+     <GoldPulse data={displayedGold} open={marketOpen} count={GOLD_LIQUIDITY_SOURCE_COUNT}>
        <details className="qannas-flow-venues">
          <summary>تفاصيل السيولة · {displayedGold.liveSources}/{GOLD_LIQUIDITY_SOURCE_COUNT}</summary>
        <div className="qannas-flow-mini" aria-label="شراء وبيع لحظي ومستمر">
@@ -2256,7 +2272,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
          <small>عينات تنفيذ بديلة، وليست إجمالي سيولة XAUUSD.</small>
          {(goldPerp?.crossFlow?.researchSources??[]).map(r=>{const fresh=r.status==='LIVE'&&r.sample&&r.sample.at<=now&&now-r.sample.at<=10000;return <div key={r.source} className="qannas-flow-venue-row" title={"مصدر تجريبي لا يدخل في نسبة السيولة أو القنص"+(r.error?" · "+r.error:"")+(!fresh&&Number(r.retryInSeconds)>0?" · مهلة المصدر وقت الرصد: "+r.retryInSeconds+"ث":"")}><small>{r.source}<br/>{fresh?"حديث":r.sample?"بيانات قديمة":r.error==="NO_FRESH_QUALIFIED_TRADES"?"لا صفقات حديثة":"غير متاح"}</small><b>{fresh?r.sample!.buyPct+'%':'—'}</b><b>{fresh?r.sample!.sellPct+'%':'—'}</b><small>0%</small></div>;})}
        </details>
-     </div>
+     </GoldPulse>
    </aside>}
    </div>
    <aside className={'sniper-chart-command sniper-command-below is-'+commandState.toLowerCase()}

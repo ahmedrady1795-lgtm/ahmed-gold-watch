@@ -69,16 +69,17 @@ assert.equal(placeHuntWaypoints(ready,py,plotTop,plotTop+30).length,0);
 const panel=fs.readFileSync('components/SniperM15Panel.tsx','utf8');
 const overlay=fs.readFileSync('components/SniperM15HuntOverlay.tsx','utf8');
 const structureOverlay=fs.readFileSync('components/SniperMarketStructureOverlay.tsx','utf8');
-const style=fs.readFileSync('app/hunter-cockpit-layout.css','utf8');
-assert.match(panel,/const \[focusView,setFocusView\]=useState\(true\)/,
+const explorer=fs.readFileSync('components/ChartExplorer.tsx','utf8');
+assert.match(panel,/const \[windowSize,setWindowSize\]=useState<ChartWindow>\(48\)/,
  'on mobile the first M15 screen must default to an actual-price FOCUS, not ALL');
-assert.match(panel,/const trueHistory=realM5\.slice\(focusView\?-48:-144\)/,
+assert.match(panel,/const trueHistory=realM5\.slice\(-windowSize\)/,
  '48 real M5 candles by default, up to 144 in context mode');
 assert.match(panel,/mode:'ALL',allLow:Math\.min\(\.\.\.trueHistory/,
  'viewport follows displayed real candles, not distant scenario levels');
 assert.match(panel,/forecast:\[\]/,
  'simulated OHLC cannot distort the authentic candle axis')
-assert.match(panel,/onClick=\{\(\)=>setFocusView\(v=>!v\)\}/,
+assert.match(panel,/setSize=\{setWindowSize\}/);
+assert.match(explorer,/onClick=\{\(\)=>\{clear\(\);p.setSize\(n\)\}\}/,
  'user can recover the original full context at any time');
 assert.match(overlay,/const stride=\(width-80\)\/6/,
  'price paths reserve a right-side target label rail');
@@ -91,5 +92,5 @@ assert.match(structureOverlay,/s\.events\.filter\(ev=>ev\.at>=\(p\.visibleFrom\?
 assert.match(overlay,/className="sniper-hunt-waypoint"/);
 assert.match(overlay,/هدف افتراضي من ATR/,
  'a visual waypoint is not a broker target or proved return');
-assert.match(style,/sniper-m15-focus-toggle/);
+assert.match(explorer,/chartWindows.map/);
 console.log('PASS: nearby OHLC zoom, accurate two-path M15 target labels, nonoverlapping mobile price rail and restored full-history toggle');
