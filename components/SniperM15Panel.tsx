@@ -2008,7 +2008,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
               <><tspan x={(split+end)/2}>{'فوق '+n(conditionalRange.upper)}</tspan>
                <tspan x={(split+end)/2} dy="17">{'تحت '+n(conditionalRange.lower)}</tspan></>:
               freshObservation?'لا تأكيد بعد':'بانتظار البيانات'}</text>
-         <title>{lifecycle}</title>
+         <title>{detached?'السعر الحي ابتعد عن التوقع المحفوظ · انتظار إغلاق M15':lifecycle}</title>
        </g>}
        {projected.ready&&showExtra&&shownBars.length>0&&<g className="sniper-m15-first-audit">
          <text x={split+6} y={plotTop+(asset==='BTC'?42:25)}
@@ -2217,6 +2217,7 @@ export default function SniperM15Panel({data,now,snapshotAt,goldLive,btcLive,ass
    </ChartExplorer>
      <small className="sniper-chart-source-note">
        شموع M5 فعلية · {String(x?.candleSource||'المصدر غير متاح')}
+       {detached&&' · أُخفي المسار لابتعاد السعر عنه. الشموع المتوقعة لم تتغير في سجل التقييم.'}
      </small>
      <div className="mi-chart-tools">
      <section className="range-lens" aria-label="رادار الاختراق">
